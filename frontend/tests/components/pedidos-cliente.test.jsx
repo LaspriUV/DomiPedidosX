@@ -1,0 +1,110 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { api } from '../../src/api.js'
+import MenuPromociones from '../../src/pages/MenuPromociones.jsx'
+import PedidosCliente from '../../src/pages/PedidosCliente.jsx'
+import { money } from '../../src/utils/productos.js'
+
+vi.mock('../../src/api.js', () => ({ api: vi.fn() }))
+
+const cliente = { id: 28, role: 'customer', nombres: 'Eva', direccion_residencia: 'Calle 4' }
+const productos = [
+  { id: 1, name: 'Pizza', price: '9000.50', image: '/pizza.jpg' },
+  { id: 2, name: 'Limonada', price: '5000' },
+]
+const navigate = vi.fn()
+const menu = (user = cliente, branch = '3', overrides = {}) =>
+  <MenuPromociones key={`${user.id}:${branch}`} user={user} branch={branch} branchName="Centro"
+    categories={[]} products={productos} catalogReady navigate={navigate} {...overrides} />
+const pedido = {
+  id_pedido: 9, estado_pedido: 'Pendiente', fecha_hora_pedido: '2025-11-18T17:10:00Z',
+  direccion_entrega: 'Calle 4',
+  detalles: [{ id_linea: 1, nombre_producto: 'Pizza', cantidad: 2, precio_unitario_aplicado: '9000.50', subtotal_linea: null }],
+}
+const verDetalle = () => render(<PedidosCliente orderId="9" navigate={navigate} />)
+const boton = name => screen.getByRole('button', { name })
+const resumen = () => within(screen.getByRole('complementary', { name: /^Mi pedido/ }))
+
+beforeEach(() => { vi.resetAllMocks(); localStorage.clear() })
+
+it('C1/C3 suma unidades, conserva otros productos y aísla el carrito por cliente y sede', async () => {
+  const user = userEvent.setup()
+  const view = render(menu())
+  await user.click(boton('Agregar Pizza'))
+  await user.click(boton('Agregar Pizza'))
+  await user.click(boton('Agregar Limonada'))
+  expect(resumen().getByAltText('Pizza')).toBeVisible()
+  expect(resumen().getByRole('heading')).toHaveTextContent('3 unidades')
+  expect(resumen().getByText('Subtotal').nextElementSibling.textContent).toBe(money(23001))
+  await user.type(resumen().getByLabelText('Indicaciones para Limonada'), 'Sin azúcar')
+  await user.click(boton('Eliminar Pizza del carrito'))
+  expect(resumen().queryByText('Pizza')).not.toBeInTheDocument()
+  expect(resumen().getByText('Subtotal').nextElementSibling.textContent).toBe(money(5000))
+  view.rerender(menu(cliente, '8'))
+  expect(resumen().getByRole('heading')).toHaveTextContent('0 unidades')
+  view.rerender(menu({ ...cliente, id: 77 }))
+  expect(resumen().getByRole('heading')).toHaveTextContent('0 unidades')
+  view.rerender(menu(cliente, '3', { products: [], catalogReady: false }))
+  view.rerender(menu())
+  expect(resumen().getByLabelText('Indicaciones para Limonada')).toHaveValue('Sin azúcar')
+  expect(resumen().getByRole('heading')).toHaveTextContent('1 unidad')
+})
+
+it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar', async () => {
+  const user = userEvent.setup()
+  render(menu())
+  await user.click(boton('Agregar Pizza'))
+  await user.type(resumen().getByLabelText('Indicaciones para Pizza'), 'Sin cebolla')
+  await user.click(boton('Continuar pedido'))
+  expect(api).not.toHaveBeenCalled()
+  api.mockRejectedValueOnce(new Error('Revisa la conexión')).mockResolvedValueOnce({ id_pedido: 9 })
+  await user.selectOptions(screen.getByLabelText('Medio de pago simulado'), 'tarjeta')
+  await user.click(boton('Confirmar pedido'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Revisa la conexión')
+  expect(resumen().getByRole('heading', { name: /^Mi pedido/ })).toHaveTextContent('1 unidad')
+  await user.click(boton('Confirmar pedido'))
+  expect(navigate).toHaveBeenCalledWith('/mis-pedidos/9')
+  expect(api.mock.calls[1][0]).toBe('/orders/')
+  expect(JSON.parse(api.mock.calls[1][1].body)).toEqual({
+    sede: 3, direccion_entrega: 'Calle 4', metodo_pago: 'tarjeta', notas_cliente: 'Pizza: Sin cebolla',
+    items: [{ producto_id: 1, cantidad: 1 }],
+  })
+  expect(localStorage.getItem('domi_carrito:28:3')).toBeNull()
+})
+
+it('C5/C8 solo envía cancelación después de la segunda confirmación', async () => {
+  const user = userEvent.setup()
+  let estado = 'Pendiente'
+  api.mockImplementation(async (path, options) => {
+    if (options.method === 'POST') {
+      estado = 'Cancelado'
+      return { message: 'Pedido cancelado.' }
+    }
+    return { ...pedido, estado_pedido: estado }
+  })
+  verDetalle()
+  await user.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
+  expect(screen.getByRole('dialog')).toBeVisible()
+  await user.click(boton('Conservar pedido'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(api.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0)
+  await user.click(boton('Cancelar pedido'))
+  await user.click(boton('Sí, cancelar pedido'))
+  expect(api).toHaveBeenCalledWith('/orders/9/cancel/', { method: 'POST' })
+  expect(await screen.findByText('Cancelado', { exact: true })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
+})
+
+it('C5 muestra el rechazo del servidor si cocina inicia la preparación durante el diálogo', async () => {
+  const user = userEvent.setup()
+  api.mockResolvedValueOnce(pedido)
+    .mockRejectedValueOnce(new Error('El pedido ya está en preparación.'))
+    .mockResolvedValue({ ...pedido, estado_pedido: 'Preparando' })
+  verDetalle()
+  await user.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
+  await user.click(boton('Sí, cancelar pedido'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('El pedido ya está en preparación.')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument())
+  expect(screen.getByText('Preparando')).toBeVisible()
+})

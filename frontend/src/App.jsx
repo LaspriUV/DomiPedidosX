@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, clearSession, getToken } from './api.js'
 import RegistroPanel from './components/RegistroPanel.jsx'
 import IniciarSesion from './pages/IniciarSesion.jsx'
@@ -10,6 +10,8 @@ import MenuPromociones from './pages/MenuPromociones.jsx'
 import InicioPersonal from './pages/InicioPersonal.jsx'
 import GestionInventario from './pages/GestionInventario.jsx'
 import PanelOperador from './pages/PanelOperador.jsx'
+import PedidoOperador from './pages/PedidoOperador.jsx'
+import PedidosCliente from './pages/PedidosCliente.jsx'
 import MiCuenta from './pages/MiCuenta.jsx'
 import { homeFor } from './utils/session.js'
 import './sprint1.css'
@@ -23,11 +25,8 @@ export default function App() {
   const [categories, setCategories] = useState([])
   const [branches, setBranches] = useState([])
   const [branch, setBranch] = useState('')
-  const [cart, setCart] = useState({})
-  const [address, setAddress] = useState('')
+  const [loadedBranch, setLoadedBranch] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [checkingOut, setCheckingOut] = useState(false)
 
   const navigate = useCallback(next => {
     window.history.pushState({}, '', next)
@@ -39,7 +38,8 @@ export default function App() {
     const back = () => setPath(window.location.pathname)
     const expired = () => {
       setUser(null)
-      setCart({})
+      setBranch('')
+      setLoadedBranch('')
       setSessionNotice('Tu sesión venció. Inicia sesión nuevamente.')
       navigate('/login')
     }
@@ -56,10 +56,7 @@ export default function App() {
     let current = true
     api('/me/')
       .then(profile => {
-        if (current) {
-          setUser(profile)
-          setAddress(profile.direccion_residencia || '')
-        }
+        if (current) setUser(profile)
       })
       .catch(() => {
         if (current) {
@@ -78,33 +75,38 @@ export default function App() {
   async function authenticated() {
     const profile = await api('/me/')
     setUser(profile)
-    setAddress(profile.direccion_residencia || '')
     setSessionNotice('')
     setError('')
     navigate(homeFor(profile))
   }
 
+  const customerOrders = user?.role === 'customer' && /^\/mis-pedidos(?:\/\d+)?$/.test(path)
   const viewingMenu =
-    !!user &&
+    !!user && !customerOrders &&
     (user.role === 'customer' || user.can_manage_menu) &&
     path !== '/recuperar-contrasena' &&
     path !== '/restablecer-contrasena' &&
     path !== '/mi-cuenta' &&
     !(user.can_manage_menu && path !== '/menu')
 
+  const branchSessionKey = user?.id ? `domi_sede:${user.id}` : ''
   useEffect(() => {
     if (!viewingMenu) return
     const controller = new AbortController()
     api('/branches/', { auth: false, signal: controller.signal })
       .then(data => {
         setBranches(data)
-        setBranch(old => old || String(data[0]?.id_sede || ''))
+        const saved = sessionStorage.getItem(branchSessionKey)
+        setBranch(old => {
+          const selected = old || saved
+          return data.some(sede => String(sede.id_sede) === selected) ? selected : String(data[0]?.id_sede || '')
+        })
       })
       .catch(err => {
         if (err.name !== 'AbortError') setError(err.message)
       })
     return () => controller.abort()
-  }, [viewingMenu])
+  }, [viewingMenu, branchSessionKey])
 
   useEffect(() => {
     if (!viewingMenu || !branch) return
@@ -131,8 +133,8 @@ export default function App() {
             image: item.imagen_url,
           }))
         )
-        const ids = new Set(productData.map(item => String(item.id_producto)))
-        setCart(old => Object.fromEntries(Object.entries(old).filter(([id]) => ids.has(id))))
+        setLoadedBranch(branch)
+        setError('')
       } catch (err) {
         if (current && err.name !== 'AbortError') setError(err.message)
       }
@@ -156,78 +158,14 @@ export default function App() {
     }
   }, [viewingMenu, branch])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 3500)
-    return () => clearTimeout(timer)
-  }, [notice])
-
-  const cartItems = useMemo(
-    () =>
-      Object.entries(cart)
-        .map(([id, quantity]) => ({
-          product: products.find(item => String(item.id) === id),
-          quantity,
-        }))
-        .filter(item => item.product),
-    [cart, products]
-  )
-
-  function addProduct(product) {
-    setCart(old => ({ ...old, [product.id]: Math.min((old[product.id] || 0) + 1, 20) }))
-    setNotice(`${product.name} agregado al pedido`)
-  }
-
-  function changeQuantity(id, delta) {
-    setCart(old => {
-      const next = { ...old }
-      const quantity = Math.min((next[id] || 0) + delta, 20)
-      if (quantity <= 0) delete next[id]
-      else next[id] = quantity
-      return next
-    })
-  }
-
   function logout() {
     clearSession()
     setUser(null)
-    setCart({})
+    setBranch('')
+    setLoadedBranch('')
     setProducts([])
     setSessionNotice('')
     navigate('/login')
-  }
-
-  async function checkout() {
-    if (checkingOut) return
-    if (!cartItems.length) {
-      setError('Agrega al menos un producto al pedido.')
-      return
-    }
-    if (!address.trim()) {
-      setError('Escribe una dirección de entrega.')
-      return
-    }
-    setError('')
-    setCheckingOut(true)
-    try {
-      await api('/orders/', {
-        method: 'POST',
-        body: JSON.stringify({
-          sede: Number(branch),
-          direccion_entrega: address.trim(),
-          items: cartItems.map(item => ({
-            producto_id: item.product.id,
-            cantidad: item.quantity,
-          })),
-        }),
-      })
-      setCart({})
-      setNotice('Pedido confirmado correctamente')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setCheckingOut(false)
-    }
   }
 
   const isAdmin = user?.role === 'admin'
@@ -256,14 +194,14 @@ export default function App() {
       )
   } else if (user.role !== 'customer' && !user.can_manage_menu) {
     content = <InicioPersonal user={user} onLogout={logout} />
+  } else if (customerOrders) {
+    content = <PedidosCliente key={path} orderId={path.split('/')[2]} navigate={navigate} />
   } else if (path === '/mi-cuenta') {
     content = (
       <MiCuenta
         user={user}
-        onUpdated={profile => {
-          setUser(profile)
-          setAddress(profile.direccion_residencia || '')
-        }}
+        onUpdated={setUser}
+        onOrders={user.role === 'customer' ? () => navigate('/mis-pedidos') : undefined}
         onBack={() => navigate(user.can_manage_menu ? '/gestion-menu' : '/menu')}
         onLogout={logout}
       />
@@ -287,9 +225,12 @@ export default function App() {
         onLogout={logout}
       />
     )
+  } else if (user.role === 'operator' && path === '/panel-operador/nuevo-pedido') {
+    content = <PedidoOperador user={user} onBack={() => navigate('/panel-operador')} />
   } else if (user.can_manage_menu && path === '/panel-operador') {
     content = (
       <PanelOperador
+        onNewOrder={user.role === 'operator' ? () => navigate('/panel-operador/nuevo-pedido') : undefined}
         onOpenMenu={() => navigate('/gestion-menu')}
         onOpenInventory={() => navigate('/gestion-inventario')}
         onOpenTeam={isAdmin ? () => navigate('/gestion-personal') : undefined}
@@ -318,7 +259,9 @@ export default function App() {
               value={branch}
               onChange={e => {
                 setBranch(e.target.value)
-                setCart({})
+                sessionStorage.setItem(branchSessionKey, e.target.value)
+                setLoadedBranch('')
+                setCategories([])
                 setProducts([])
                 setError('')
               }}
@@ -345,31 +288,19 @@ export default function App() {
         <MenuPromociones
           products={products}
           categories={categories}
-          cartItems={cartItems}
-          address={address}
+          key={`${user.id}:${branch}`}
+          user={user}
+          branch={branch}
+          catalogReady={!!branch && branch === loadedBranch}
           error={error}
-          onError={setError}
-          onAddressChange={setAddress}
-          onAdd={addProduct}
-          onChangeQuantity={changeQuantity}
-          onCheckout={checkout}
           onLogout={logout}
           onAccount={() => navigate('/mi-cuenta')}
-          checkingOut={checkingOut}
+          navigate={navigate}
           branchName={branches.find(b => String(b.id_sede) === branch)?.nombre_sede}
         />
       </>
     )
   }
 
-  return (
-    <div className="app-shell">
-      {content}
-      {notice && (
-        <div className="toast" role="status">
-          ✓ {notice}
-        </div>
-      )}
-    </div>
-  )
+  return <div className="app-shell">{content}</div>
 }

@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "drf_spectacular",
     "orders",
+    "order_entry",
 ]
 
 MIDDLEWARE = [
@@ -62,33 +63,16 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-if "test" in sys.argv:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": ":memory:",
-        }
-    }
-else:
-    DATABASE_URL = os.getenv("DATABASE_URL")
+testing = sys.argv[1:2] == ["test"] or os.getenv("DJANGO_SETTINGS_MODULE") == "config.test_settings"
+database_variable = "DOMI_TEST_DATABASE_URL" if testing else "DATABASE_URL"
+database_url = os.getenv(database_variable, "")
+if not database_url.startswith(("postgres://", "postgresql://")):
+    raise ImproperlyConfigured(f"Configura {database_variable} con una URI de PostgreSQL.")
 
-    if not DATABASE_URL:
-        raise ImproperlyConfigured(
-            "Configura DATABASE_URL en el archivo .env de la carpeta raíz del proyecto."
-        )
-
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=600,
-            conn_health_checks=True,
-        )
-    }
-    if DATABASES["default"]["ENGINE"].endswith("postgresql"):
-        DATABASES["default"].setdefault("OPTIONS", {}).setdefault(
-            "sslmode",
-            "require",
-        )
+DATABASES = {"default": dj_database_url.parse(
+    database_url, conn_max_age=0 if testing else 600, conn_health_checks=True,
+)}
+DATABASES["default"].setdefault("OPTIONS", {}).setdefault("sslmode", "require")
 
 AUTH_PASSWORD_VALIDATORS = [
     {

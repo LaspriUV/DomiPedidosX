@@ -102,30 +102,35 @@ def transition_order_status(pedido_id, nuevo_estado, usuario):
                 f"de '{estado_anterior}' a '{nuevo_estado}'."
             )
 
-        timestamp = timezone.now()
-        pedido.estado_pedido = nuevo_estado
-        pedido.save(update_fields=["estado_pedido"])
+        historial = registrar_cambio_bajo_bloqueo(pedido, nuevo_estado, usuario, rol)
 
-        historial = HistorialEstadoPedido.objects.create(
+    return pedido, historial
+
+
+def registrar_cambio_bajo_bloqueo(pedido, nuevo_estado, usuario, rol):
+    """El llamador ya autorizó la transición y bloqueó la fila del pedido."""
+    estado_anterior = pedido.estado_pedido
+    timestamp = timezone.now()
+    pedido.estado_pedido = nuevo_estado
+    pedido.save(update_fields=["estado_pedido"])
+    historial = HistorialEstadoPedido.objects.create(
+        pedido=pedido,
+        estado_anterior=estado_anterior,
+        estado_nuevo=nuevo_estado,
+        usuario=usuario,
+        rol_usuario=rol,
+        fecha_hora=timestamp,
+    )
+    transaction.on_commit(
+        lambda: pedido_estado_cambiado.send(
+            sender=Pedido,
             pedido=pedido,
             estado_anterior=estado_anterior,
             estado_nuevo=nuevo_estado,
             usuario=usuario,
             rol_usuario=rol,
-            fecha_hora=timestamp,
+            timestamp=timestamp,
+            historial=historial,
         )
-
-        transaction.on_commit(
-            lambda: pedido_estado_cambiado.send(
-                sender=Pedido,
-                pedido=pedido,
-                estado_anterior=estado_anterior,
-                estado_nuevo=nuevo_estado,
-                usuario=usuario,
-                rol_usuario=rol,
-                timestamp=timestamp,
-                historial=historial,
-            )
-        )
-
-    return pedido, historial
+    )
+    return historial

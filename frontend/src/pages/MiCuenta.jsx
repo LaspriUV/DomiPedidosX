@@ -16,7 +16,7 @@ const emptyProfile = {
   fecha_nacimiento: '',
 }
 
-export default function MiCuenta({ user, onUpdated, onBack, onLogout }) {
+export default function MiCuenta({ user, onUpdated, onOrders, onBack, onLogout }) {
   const [form, setForm] = useState({ ...emptyProfile, ...user })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -408,7 +408,7 @@ export default function MiCuenta({ user, onUpdated, onBack, onLogout }) {
         </div>
         <span className="menu-sidebar-label">02 / CLIENTE</span>
         <button className="menu-nav" onClick={onBack}>⌁ <span>Pedir pedido</span></button>
-        <button className="menu-nav">▤ <span>Mis pedidos</span></button>
+        {onOrders && <button className="menu-nav" onClick={onOrders}>▤ <span>Mis pedidos</span></button>}
         <button className="menu-nav active">♙ <span>Mi cuenta</span></button>
         <button className="menu-logout" onClick={onLogout}>Cerrar sesión</button>
       </aside>

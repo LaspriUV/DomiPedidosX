@@ -9,10 +9,14 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+from order_entry.serializers import PedidoClienteEntradaSerializer, PedidoDetalleSerializer
+from order_entry.views import pedidos_con_detalles
+from .order_state_machine import registrar_cambio_bajo_bloqueo
 from .models import Cliente, Sede, Pedido, Producto, Categoria, AuditoriaPersonal
 from .permissions import role_of, branch_of, IsAdministrator, IsOrderManager
 from .serializers import (
@@ -25,8 +29,6 @@ from .serializers import (
     AuditoriaPersonalSerializer,
     SedeSerializer,
     SedeHorarioSerializer,
-    PedidoSerializer,
-    PedidoCreateSerializer,
     CustomerProfileUpdateSerializer,
     PasswordChangeSerializer,
     CustomTokenObtainPairSerializer,
@@ -246,6 +248,7 @@ class SedeHorarioView(generics.RetrieveUpdateAPIView):
 class OrderListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id="listar_mis_pedidos", responses=PedidoDetalleSerializer(many=True))
     def get(self, request):
         try:
             cliente = Cliente.objects.get(credencial__usuario=request.user)
@@ -255,19 +258,20 @@ class OrderListCreateView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        pedidos = Pedido.objects.filter(cliente=cliente).order_by("-fecha_hora_pedido")
-        serializer = PedidoSerializer(pedidos, many=True)
+        pedidos = pedidos_con_detalles().filter(cliente=cliente).order_by("-fecha_hora_pedido")
+        serializer = PedidoDetalleSerializer(pedidos, many=True)
         return Response(serializer.data)
 
+    @extend_schema(request=PedidoClienteEntradaSerializer, responses={201: PedidoDetalleSerializer})
     def post(self, request):
-        serializer = PedidoCreateSerializer(
+        serializer = PedidoClienteEntradaSerializer(
             data=request.data,
             context={"request": request},
         )
         if serializer.is_valid():
             pedido = serializer.save()
             return Response(
-                PedidoSerializer(pedido).data,
+                PedidoDetalleSerializer(pedido).data,
                 status=status.HTTP_201_CREATED,
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -276,24 +280,24 @@ class OrderListCreateView(APIView):
 class CustomerOrderCancelView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         try:
             cliente = Cliente.objects.get(credencial__usuario=request.user)
-            pedido = Pedido.objects.get(pk=pk, cliente=cliente)
+            pedido = Pedido.objects.select_for_update().get(pk=pk, cliente=cliente)
         except (Cliente.DoesNotExist, Pedido.DoesNotExist):
             return Response(
                 {"error": "Pedido no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if pedido.estado_pedido != "Pendiente":
+        if pedido.estado_pedido != Pedido.Estado.PENDIENTE:
             return Response(
                 {"error": "Solo se pueden cancelar pedidos en estado Pendiente."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        pedido.estado_pedido = "Cancelado"
-        pedido.save(update_fields=["estado_pedido"])
+        registrar_cambio_bajo_bloqueo(pedido, Pedido.Estado.CANCELADO, request.user, "customer")
         return Response({"message": "Pedido cancelado."})
 
 
@@ -325,6 +329,7 @@ class CustomerListView(APIView):
                 "apellidos": c.apellidos,
                 "correo": c.correo_cliente,
                 "telefono": c.telefono_cliente,
+                "direccion_residencia": c.direccion_residencia,
             }
             for c in clientes
         ]

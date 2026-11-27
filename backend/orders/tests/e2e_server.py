@@ -1,24 +1,37 @@
-"""Servidor efímero para Playwright. Usa exclusivamente SQLite de pruebas."""
+"""Servidor Playwright sobre una base PostgreSQL exclusiva de esta ejecución."""
 import json
 import os
 from pathlib import Path
 import sys
-import tempfile
+import re
 
 backend = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend))
 os.environ['DJANGO_SETTINGS_MODULE'] = 'config.test_settings'
-with tempfile.TemporaryDirectory(prefix='domi-e2e-') as temp:
-    os.environ['DOMI_TEST_DB'] = str(Path(temp) / 'test.sqlite3')
-    import django
-    django.setup()
+import django
+django.setup()
+from django.db import connection
+from django.conf import settings
+
+name = os.environ.get('DOMI_E2E_NAME', '')
+if not re.fullmatch(r'test_domi_e2e_[0-9a-f]{32}', name):
+    raise SystemExit('Ejecuta el servidor desde Playwright para reservar una base temporal.')
+if sys.argv[1:] == ['--cleanup']:
+    from psycopg import sql
+    with connection.cursor() as cursor:
+        cursor.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+    raise SystemExit(0)
+
+settings.DATABASES['default'].setdefault('TEST', {})['NAME'] = name
+connection.creation.create_test_db(verbosity=0, autoclobber=False)
+
+def serve():
     from django.core.management import call_command
     from django.contrib.auth import get_user_model
     from django.contrib.auth.tokens import default_token_generator
     from django.utils.encoding import force_bytes
     from django.utils.http import urlsafe_base64_encode
-    from orders.models import Categoria, Cliente, CredencialCliente, PerfilPersonal, Producto, Sede
-    call_command('migrate', verbosity=0)
+    from orders.models import Cliente, CredencialCliente, PerfilPersonal, Sede
     call_command('seed_demo', verbosity=0)
     User = get_user_model()
     branch = Sede.objects.first()
@@ -32,4 +45,13 @@ with tempfile.TemporaryDirectory(prefix='domi-e2e-') as temp:
             data_dir = backend.parent / 'frontend' / '.e2e-data'
             data_dir.mkdir(exist_ok=True)
             (data_dir / 'reset-link.json').write_text(json.dumps({'uid': urlsafe_base64_encode(force_bytes(user.pk)), 'token': default_token_generator.make_token(user)}))
-    call_command('runserver', '127.0.0.1:8000', use_reloader=False)
+    from django.core.handlers.wsgi import WSGIHandler
+    from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
+    settings.CORS_ALLOWED_ORIGINS = [f"http://127.0.0.1:{os.environ.get('DOMI_E2E_WEB_PORT', '5173')}"]
+    with ThreadedWSGIServer(('127.0.0.1', 0), WSGIRequestHandler) as server:
+        server.set_app(WSGIHandler())
+        print(f'DOMI_READY={server.server_port}', flush=True)
+        server.serve_forever()
+
+
+serve()

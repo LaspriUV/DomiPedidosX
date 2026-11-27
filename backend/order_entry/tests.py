@@ -1,0 +1,144 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from orders.models import (
+    Ciudad, Cliente, CredencialCliente, Departamento, Pedido, PerfilPersonal, Producto, Sede,
+)
+
+from .models import RegistroPedido
+
+
+class PedidoEntradaTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        user = get_user_model()
+        ciudad = Ciudad.objects.create(
+            nombre_ciudad="Cali", departamento=Departamento.objects.create(nombre_departamento="Valle")
+        )
+        sede = dict(ciudad=ciudad, barrio_sede="Centro", horario_atencion_apertura="08:00",
+                    horario_atencion_cierre="20:00")
+        cls.sede = Sede.objects.create(nombre_sede="Centro", direccion="Calle 1", **sede)
+        cls.otra_sede = Sede.objects.create(nombre_sede="Norte", direccion="Calle 2", **sede)
+        cls.operador = user.objects.create_user("operador", is_staff=True)
+        PerfilPersonal.objects.create(usuario=cls.operador, rol="operator", sede=cls.sede)
+        cls.cocina = user.objects.create_user("cocina", is_staff=True)
+        PerfilPersonal.objects.create(usuario=cls.cocina, rol="kitchen", sede=cls.sede)
+        cls.titular = user.objects.create_user("ana")
+        cls.otro = user.objects.create_user("luis")
+        for usuario in (cls.titular, cls.otro):
+            cliente = Cliente.objects.create(
+                tipo_documento="CC", numero_documento=str(usuario.pk), nombres=usuario.username,
+                apellidos="Prueba", correo_cliente=f"{usuario.username}@example.com",
+                direccion_residencia="Casa 5", fecha_nacimiento="2000-01-01",
+            )
+            CredencialCliente.objects.create(usuario=usuario, cliente=cliente)
+        cls.cliente = cls.titular.cliente_credencial.cliente
+        cls.producto = Producto.objects.create(
+            sede=cls.sede, codigo_de_barras="123", nombre_producto="Pizza", tipo_de_producto="Comida",
+            precio_compra=5000, precio_venta=Decimal("10550.50"),
+        )
+
+    def datos(self, **cambios):
+        return dict({
+            "cliente": self.cliente.pk, "sede": self.sede.pk, "modalidad": "domicilio",
+            "metodo_pago": "efectivo", "direccion_entrega": "Casa 5",
+            "items": [{"producto_id": self.producto.pk, "cantidad": 2}],
+        }, **cambios)
+
+    def crear_operador(self, **cambios):
+        self.client.force_authenticate(self.operador)
+        return self.client.post("/api/management/orders/", self.datos(**cambios), format="json")
+
+    def test_pedido_de_mostrador_persiste_cliente_creador_real_y_precio_del_catalogo(self):
+        response = self.crear_operador(
+            modalidad="mostrador", operador_creador=self.cocina.pk, metodo_pago="tarjeta",
+            items=[{"producto_id": self.producto.pk, "cantidad": 2, "precio_venta": 1}],
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        pedido = Pedido.objects.get(pk=response.data["id_pedido"])
+        self.assertEqual(pedido.cliente, self.cliente)
+        self.assertEqual(pedido.sede, self.sede)
+        self.assertEqual(pedido.direccion_entrega, "")
+        self.assertEqual(pedido.estado_pedido, Pedido.Estado.PENDIENTE)
+        self.assertEqual(pedido.registro_entrada.operador_creador, self.operador)
+        self.assertEqual(pedido.registro_entrada.metodo_pago, "tarjeta")
+        self.assertEqual(pedido.registro_entrada.modalidad, "mostrador")
+        self.assertEqual(pedido.detalles.get().precio_unitario_aplicado, self.producto.precio_venta)
+        self.client.force_authenticate(self.titular)
+        detail = self.client.get(f"/api/orders/{pedido.pk}/")
+        self.assertEqual(detail.data["detalles"][0]["nombre_producto"], self.producto.nombre_producto)
+        self.assertEqual(detail.data["operador_creador"], self.operador.pk)
+
+    def test_operador_solo_su_sede_y_solo_rol_operador(self):
+        self.assertEqual(self.crear_operador(sede=self.otra_sede.pk).status_code, 403)
+        for usuario in (self.cocina, self.titular, None):
+            self.client.force_authenticate(usuario)
+            respuesta = self.client.post("/api/management/orders/", self.datos(), format="json")
+            self.assertEqual(respuesta.status_code, 403 if usuario else 401)
+        self.assertFalse(Pedido.objects.exists())
+
+    def test_validacion_no_deja_pedidos_parciales(self):
+        for cambios in (
+            {"direccion_entrega": " "}, {"metodo_pago": "otro"}, {"cliente": 99999},
+            {"items": []}, {"items": [{"producto_id": self.producto.pk, "cantidad": 1.5}]},
+            {"items": [{"producto_id": self.producto.pk, "cantidad": 21}]},
+            {"items": [{"producto_id": self.producto.pk, "cantidad": 1},
+                       {"producto_id": 99999, "cantidad": 1}]},
+        ):
+            with self.subTest(cambios=cambios):
+                self.assertEqual(self.crear_operador(**cambios).status_code, 400)
+        self.assertFalse(Pedido.objects.exists())
+        self.assertFalse(RegistroPedido.objects.exists())
+
+    def test_cliente_solo_puede_crear_para_si_mismo(self):
+        self.client.force_authenticate(self.titular)
+        otro_cliente = self.otro.cliente_credencial.cliente
+        respuesta = self.client.post(
+            "/api/orders/", self.datos(cliente=otro_cliente.pk, operador_creador=self.operador.pk),
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+        self.assertEqual(respuesta.data["cliente"], self.cliente.pk)
+        self.assertIsNone(respuesta.data["operador_creador"])
+        self.assertEqual(respuesta.data["modalidad"], "domicilio")
+        self.assertEqual(respuesta.data["metodo_pago"], "efectivo")
+
+    def test_solo_titular_puede_consultar_y_cancelar(self):
+        pedido = self.crear_operador().data["id_pedido"]
+        detalle = f"/api/orders/{pedido}/"
+        cancelar = f"{detalle}cancel/"
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.get("/api/orders/").data, [])
+        self.assertEqual(self.client.get(detalle).status_code, 404)
+        self.assertEqual(self.client.post(cancelar).status_code, 404)
+        self.client.force_authenticate(self.titular)
+        self.assertEqual(self.client.get("/api/orders/").data[0]["id_pedido"], pedido)
+        self.assertEqual(self.client.post(cancelar).status_code, 200)
+        self.assertEqual(self.client.post(cancelar).status_code, 400)
+        self.assertEqual(self.client.get(detalle).data["estado_pedido"], Pedido.Estado.CANCELADO)
+        historial = Pedido.objects.get(pk=pedido).historial_estados.get()
+        self.assertEqual(historial.usuario, self.titular)
+        self.assertEqual(historial.estado_anterior, Pedido.Estado.PENDIENTE)
+        self.assertEqual(historial.estado_nuevo, Pedido.Estado.CANCELADO)
+        self.client.force_authenticate(self.cocina)
+        cola = self.client.get("/api/pedidos/cocina/").data["pedidos_por_estado"]
+        self.assertFalse(any(cola.values()))
+
+    def test_cocina_ya_inicio_preparacion(self):
+        pedido = self.crear_operador().data["id_pedido"]
+        self.client.force_authenticate(self.cocina)
+        respuesta = self.client.patch(f"/api/pedidos/{pedido}/estado/", {"estado": "Preparando"}, format="json")
+        self.assertEqual(respuesta.status_code, 200)
+        self.client.force_authenticate(self.titular)
+        self.assertEqual(self.client.post(f"/api/orders/{pedido}/cancel/").status_code, 400)
+        self.assertEqual(Pedido.objects.get(pk=pedido).estado_pedido, Pedido.Estado.PREPARANDO)
+
+    def test_pedido_anterior_sin_datos_de_captura_sigue_consultable(self):
+        pedido = Pedido.objects.create(cliente=self.cliente, sede=self.sede, direccion_entrega="Casa 5")
+        self.client.force_authenticate(self.titular)
+        respuesta = self.client.get(f"/api/orders/{pedido.pk}/")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIsNone(respuesta.data["metodo_pago"])
+        self.assertIsNone(respuesta.data["operador_creador"])
