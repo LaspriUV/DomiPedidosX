@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from order_entry.views import DetallePedidoClienteView, PedidoOperadorView
 from .views import (
     BranchListView,
     CustomerListView,
@@ -62,6 +63,8 @@ urlpatterns = [
     path("management/inventory/<int:pk>/", ManagedInventoryDetailView.as_view(), name="managed-inventory-detail"),
     path("management/inventory/<int:pk>/disable/", ManagedInventoryDisableView.as_view(), name="managed-inventory-disable"),
     path("orders/", OrderListCreateView.as_view(), name="orders"),
+    path("orders/<int:pk>/", DetallePedidoClienteView.as_view(), name="customer-order-detail"),
+    path("management/orders/", PedidoOperadorView.as_view(), name="operator-order-create"),
     path("pedidos/cocina/", KitchenOrderQueueView.as_view(), name="kitchen-order-queue"),
     path("pedidos/<int:pk>/estado/", OrderStatusUpdateView.as_view(), name="order-status-update"),
     path("orders/<int:pk>/cancel/", CustomerOrderCancelView.as_view(), name="order-cancel"),

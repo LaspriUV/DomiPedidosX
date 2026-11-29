@@ -3,6 +3,7 @@ import { api } from '../api.js'
 
 export default function PanelOperador({
   onOpenMenu,
+  onNewOrder,
   onOpenInventory,
   onOpenTeam,
   onLogout,
@@ -94,6 +95,9 @@ export default function PanelOperador({
           <strong>Panel Operador</strong>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {onNewOrder && (
+            <button className="primary-button" onClick={onNewOrder}>Crear pedido</button>
+          )}
           {onOpenMenu && (
             <button className="secondary-button" onClick={onOpenMenu}>
               Gestionar menú

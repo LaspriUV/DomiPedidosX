@@ -1,0 +1,120 @@
+/* Los controles del menú y de la cuenta siguen disponibles al plegar la barra lateral. */
+.menu-main,
+.menu-content-grid > *,
+.account-main,
+.management-main {
+  min-width: 0;
+}
+
+.menu-filters,
+.management-header nav {
+  flex-wrap: wrap;
+}
+
+.admin-layout header .login-brand {
+  position: static;
+  color: #14263d;
+}
+
+@media (max-width: 900px) {
+  .menu-page .menu-sidebar,
+  .account-page .account-sidebar {
+    position: static;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 4px 8px;
+    height: auto;
+    padding: 12px clamp(14px, 3vw, 28px);
+  }
+
+  .menu-sidebar .menu-sidebar-brand,
+  .account-sidebar .menu-sidebar-brand {
+    margin: 0 12px 0 0;
+  }
+
+  .menu-sidebar .menu-sidebar-label,
+  .menu-sidebar .menu-sidebar-info,
+  .account-sidebar .menu-sidebar-label {
+    display: none;
+  }
+
+  .menu-sidebar .menu-nav,
+  .account-sidebar .menu-nav,
+  .account-sidebar .menu-logout {
+    min-height: 44px;
+    align-items: center;
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .menu-sidebar .menu-logout {
+    display: none; /* Sigue disponible en la barra de selección de sede. */
+  }
+
+  .menu-main,
+  .account-page .account-main {
+    width: 100%;
+    padding: 20px clamp(14px, 3vw, 28px) 40px;
+  }
+
+  .menu-content-grid .menu-order-summary {
+    order: 0;
+    scroll-margin-top: 1rem;
+  }
+
+  .management-header nav {
+    justify-content: flex-start;
+    gap: 4px 16px;
+  }
+
+  .management-header nav button {
+    min-height: 44px;
+    text-align: left;
+  }
+
+  .menu-products article button,
+  .menu-quantity button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 600px) {
+  .menu-sidebar .menu-sidebar-brand,
+  .account-sidebar .menu-sidebar-brand {
+    width: 100%;
+  }
+
+  .customer-toolbar {
+    gap: 8px;
+  }
+
+  .customer-toolbar label {
+    flex: 1 1 190px;
+    width: auto;
+  }
+
+  .menu-delivery span,
+  .menu-order-line,
+  .dp-security-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-layout form,
+  .account-page .dp-security-row,
+  .account-page .dp-actions-row {
+    flex-wrap: wrap;
+  }
+
+  .admin-layout form input {
+    min-width: 0;
+  }
+
+  .admin-layout table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
