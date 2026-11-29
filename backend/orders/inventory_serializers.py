@@ -45,13 +45,13 @@ class InventorySerializer(serializers.ModelSerializer):
             "activo": {"default": True},
         }
 
-    def get_tipo_de_producto(self, obj):
+    def get_tipo_de_producto(self, obj) -> str:
         producto = obj.producto
         if producto.categoria_id:
             return producto.categoria.nombre
         return producto.tipo_de_producto
 
-    def get_stock_bajo(self, obj):
+    def get_stock_bajo(self, obj) -> bool:
         return obj.cantidad_disponible <= obj.stock_minimo
 
     def validate(self, attrs):
@@ -70,7 +70,12 @@ class InventorySerializer(serializers.ModelSerializer):
                         {"sede": "No tienes una sede asignada."}
                     )
                 if "sede" not in attrs or attrs["sede"] is None:
-                    attrs["sede"] = Sede.objects.get(pk=user_branch_id)
+                    sede = Sede.objects.filter(pk=user_branch_id).first()
+                    if sede is None:
+                        raise serializers.ValidationError(
+                            {"sede": "La sede asignada no existe."}
+                        )
+                    attrs["sede"] = sede
                 elif attrs["sede"].pk != user_branch_id:
                     raise serializers.ValidationError(
                         {"sede": "Solo puedes gestionar el inventario de tu sede asignada."}
@@ -104,7 +109,7 @@ class InventorySerializer(serializers.ModelSerializer):
         if instance is None and producto is not None:
             if not producto.activo:
                 errors["producto"] = "Selecciona un producto activo."
-            if producto.sede_id and sede and producto.sede_id != sede.pk:
+            elif producto.sede_id and sede and producto.sede_id != sede.pk:
                 errors["producto"] = "El producto debe pertenecer a la sede seleccionada."
 
         if producto and sede:
@@ -142,7 +147,9 @@ class InventorySerializer(serializers.ModelSerializer):
 
 
 class InventoryDisableSerializer(serializers.ModelSerializer):
+    message = serializers.CharField(read_only=True)
+
     class Meta:
         model = Inventario
-        fields = ["id_inventario", "activo"]
-        read_only_fields = ["id_inventario", "activo"]
+        fields = ["message", "id_inventario", "activo"]
+        read_only_fields = ["message", "id_inventario", "activo"]

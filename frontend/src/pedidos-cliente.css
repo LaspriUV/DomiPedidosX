@@ -1,19 +1,179 @@
 .menu-preview-grid { margin-top: 20px; }
-.customer-cart { min-width: 0; scroll-margin-top: 16px; }
-.customer-cart h2 span, .customer-orders time { color: #566a7e; font-size: .85rem; font-weight: 500; }
-.customer-cart button:disabled, .pedido-dialog button:disabled, .menu-products button:disabled { opacity: .55; cursor: default; }
-.customer-cart .cart-line { padding: 14px 0; border-bottom: 1px solid #dce4eb; }
-.cart-item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: .8rem; }
-.cart-image { width: 40px; height: 40px; border-radius: 7px; overflow: hidden; }
-.cart-image .product-photo-placeholder { font-size: 19px; }
-.cart-item-copy { display: grid; gap: 3px; overflow-wrap: anywhere; }
-.cart-item-copy small, .cart-note { color: #4d6376; }
-.cart-quantity { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: .85rem; }
-.cart-quantity button { min-width: 34px; min-height: 34px; border-radius: 6px; border: 1px solid #c9d4df; background: #f6f8fa; }
-.cart-quantity .cart-remove { margin-left: auto; padding: 0 6px; border: none; background: transparent; color: #9c2130; text-decoration: underline; }
-.cart-note, .pedido-dialog label { display: grid; gap: 4px; font-size: .8rem; overflow-wrap: anywhere; }
-.cart-note input, .pedido-dialog input, .pedido-dialog select {
-  width: 100%; min-width: 0; border: 1px solid #bdcbd8; border-radius: 6px; background: #fff; padding: 8px; color: #243b51;
+
+/* Fuerza disposición vertical de todo el recuadro "Mi pedido" y texto horizontal normal */
+.customer-cart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  scroll-margin-top: 16px;
+  writing-mode: horizontal-tb;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.customer-cart h2 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  white-space: normal;
+}
+
+.customer-cart h2 span,
+.customer-orders time {
+  color: #566a7e;
+  font-size: .85rem;
+  font-weight: 500;
+}
+
+.customer-cart button:disabled,
+.pedido-dialog button:disabled,
+.menu-products button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+/* Cada producto en bloque vertical */
+.customer-cart .cart-line {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid #dce4eb;
+}
+
+/* Mismos campos (imagen, nombre, precio unitario y subtotal) apilados verticalmente */
+.cart-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: .88rem;
+}
+
+.cart-image {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cart-image .product-photo-placeholder {
+  font-size: 19px;
+}
+
+.cart-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  overflow-wrap: break-word;
+}
+
+.cart-item-copy small,
+.cart-note {
+  color: #4d6376;
+}
+
+.cart-quantity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-size: .85rem;
+}
+
+.cart-quantity button {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 6px;
+  border: 1px solid #c9d4df;
+  background: #f6f8fa;
+}
+
+.cart-quantity .cart-remove {
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: #9c2130;
+  text-decoration: underline;
+}
+
+.cart-note,
+.pedido-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  font-size: .8rem;
+  overflow-wrap: break-word;
+}
+
+.cart-note input,
+.pedido-dialog input,
+.pedido-dialog select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #bdcbd8;
+  border-radius: 6px;
+  background: #fff;
+  padding: 8px;
+  color: #243b51;
+}
+
+/* Resumen de precios en vertical con etiqueta arriba y valor legible abajo */
+.customer-cart .order-prices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0;
+  font-size: .9rem;
+}
+
+.customer-cart .order-prices div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.order-detail .order-prices {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  font-size: .9rem;
+}
+
+.order-detail .order-prices div,
+.review-lines li,
+.order-detail-metadata {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.order-prices dt {
+  color: #4d6376;
+  font-size: .82rem;
+}
+
+.order-prices dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.order-total {
+  border-top: 1px solid #dce4eb;
+  padding-top: 10px;
+  font-weight: 750;
 }
 .customer-cart .order-prices, .order-detail .order-prices { display: grid; gap: 8px; margin: 16px 0; font-size: .9rem; }
 .order-prices div, .review-lines li, .order-detail-metadata { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }

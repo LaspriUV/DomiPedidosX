@@ -95,6 +95,24 @@ class Sede(models.Model):
     class Meta:
         db_table = "sedes"
 
+    def esta_en_horario(self, momento=None) -> bool:
+        if momento is None:
+            hora_actual = timezone.localtime().time()
+        elif hasattr(momento, "time"):
+            hora_actual = (
+                timezone.localtime(momento).time()
+                if timezone.is_aware(momento)
+                else momento.time()
+            )
+        else:
+            hora_actual = momento
+
+        apertura = self.horario_atencion_apertura
+        cierre = self.horario_atencion_cierre
+        if apertura <= cierre:
+            return apertura <= hora_actual < cierre
+        return hora_actual >= apertura or hora_actual < cierre
+
 
 class Categoria(models.Model):
     nombre = models.CharField(max_length=50)
@@ -106,7 +124,11 @@ class Categoria(models.Model):
     class Meta:
         db_table = "categorias"
         ordering = ["nombre"]
-        constraints = [models.UniqueConstraint(fields=("sede", "nombre"), name="uq_categoria_sede_nombre")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("sede", "nombre"), name="uq_categoria_sede_nombre"
+            )
+        ]
 
     def __str__(self):
         return self.nombre
@@ -142,11 +164,18 @@ class PerfilPersonal(models.Model):
     """Asignación mínima para integrar HU-A9 con la gestión de menú."""
 
     usuario = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="perfil_personal"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="perfil_personal",
     )
-    rol = models.CharField(max_length=20, choices=[
-        ("operator", "Operador"), ("kitchen", "Cocina"), ("courier", "Repartidor")
-    ])
+    rol = models.CharField(
+        max_length=20,
+        choices=[
+            ("operator", "Operador"),
+            ("kitchen", "Cocina"),
+            ("courier", "Repartidor"),
+        ],
+    )
     sede = models.ForeignKey(Sede, on_delete=models.PROTECT)
 
     class Meta:
@@ -162,7 +191,11 @@ class Producto(models.Model):
     precio_compra = models.DecimalField(max_digits=12, decimal_places=2)
     precio_venta = models.DecimalField(max_digits=12, decimal_places=2)
     categoria = models.ForeignKey(
-        Categoria, on_delete=models.PROTECT, null=True, blank=True, related_name="productos"
+        Categoria,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="productos",
     )
     sede = models.ForeignKey(
         Sede, on_delete=models.PROTECT, null=True, blank=True, related_name="productos"
@@ -233,7 +266,9 @@ class Empleado(models.Model):
 
 
 class CredencialEmpleado(models.Model):
-    empleado = models.OneToOneField(Empleado, on_delete=models.CASCADE, related_name="credencial")
+    empleado = models.OneToOneField(
+        Empleado, on_delete=models.CASCADE, related_name="credencial"
+    )
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -267,6 +302,11 @@ class Administrador(models.Model):
 
 
 class Repartidor(models.Model):
+    class EstadoOperativo(models.TextChoices):
+        DISPONIBLE = "Disponible", "Disponible"
+        OCUPADO = "Ocupado", "Ocupado"
+        INACTIVO = "Inactivo", "Inactivo"
+
     id_repartidor = models.AutoField(primary_key=True)
     cedula_repartidor = models.CharField(max_length=20, unique=True)
     nombre_repartidor = models.CharField(max_length=50)
@@ -274,12 +314,36 @@ class Repartidor(models.Model):
     telefono_repartidor = models.CharField(max_length=20, unique=True)
     tipo_vehiculo = models.CharField(max_length=30)
     placa_vehiculo = models.CharField(max_length=15)
-    estado_operativo = models.CharField(max_length=20, default="Inactivo")
+    estado_operativo = models.CharField(
+        max_length=20,
+        choices=EstadoOperativo.choices,
+        default=EstadoOperativo.INACTIVO,
+    )
     ultima_actualizacion_gps = models.DateTimeField(null=True, blank=True)
+    sede = models.ForeignKey(
+        Sede,
+        db_column="id_sede",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="repartidores",
+    )
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="perfil_repartidor",
+    )
+    latitud = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    longitud = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
 
     class Meta:
         db_table = "repartidor"
-
 
 class Pedido(models.Model):
     class Estado(models.TextChoices):
@@ -371,6 +435,7 @@ class Factura(models.Model):
     class Meta:
         db_table = "factura"
 
+
 class AuditoriaPersonal(models.Model):
     administrador = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -439,6 +504,8 @@ class ItemCarrito(models.Model):
 
     def __str__(self):
         return f"{self.producto.nombre_producto} x {self.cantidad}"
+
+
 class HistorialEstadoPedido(models.Model):
     pedido = models.ForeignKey(
         Pedido,
@@ -477,3 +544,27 @@ class HistorialEstadoPedido(models.Model):
             f"Pedido #{self.pedido_id}: "
             f"{self.estado_anterior} -> {self.estado_nuevo}"
         )
+
+class Notificacion(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notificaciones",
+    )
+    pedido = models.ForeignKey(
+        Pedido,
+        db_column="id_pedido",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notificaciones",
+    )
+    tipo = models.CharField(max_length=30, default="asignacion_pedido")
+    titulo = models.CharField(max_length=120)
+    mensaje = models.TextField()
+    leida = models.BooleanField(default=False)
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "notificacion"
+        ordering = ["-creada_en"]

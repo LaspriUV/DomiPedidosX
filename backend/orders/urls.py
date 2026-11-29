@@ -41,6 +41,11 @@ from .inventory_views import (
     ManagedInventoryDetailView,
     ManagedInventoryDisableView,
 )
+from .delivery_views import (
+    AssignDeliveryView,
+    NotificationListView,
+    NotificationReadView,
+)
 
 urlpatterns = [
     path("auth/login/", CustomTokenObtainPairView.as_view(), name="login"),
@@ -75,6 +80,9 @@ urlpatterns = [
     path("management/orders/", PedidoOperadorView.as_view(), name="operator-order-create"),
     path("pedidos/cocina/", KitchenOrderQueueView.as_view(), name="kitchen-order-queue"),
     path("pedidos/<int:pk>/estado/", OrderStatusUpdateView.as_view(), name="order-status-update"),
+    path("pedidos/<int:pk>/asignar/", AssignDeliveryView.as_view(), name="order-assign-delivery"),
+    path("notificaciones/", NotificationListView.as_view(), name="notifications-list"),
+    path("notificaciones/<int:pk>/leer/", NotificationReadView.as_view(), name="notification-read"),
     path("orders/<int:pk>/cancel/", CustomerOrderCancelView.as_view(), name="order-cancel"),
     path("orders/<int:pk>/status/", OrderStatusView.as_view(), name="order-status"),
     path("team-members/", TeamMemberListCreateView.as_view(), name="team-members"),

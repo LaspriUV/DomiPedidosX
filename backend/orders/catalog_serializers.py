@@ -13,6 +13,48 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Categoria
         fields = ["id", "nombre", "descripcion", "sede", "activo"]
 
+    def validate(self, attrs):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return attrs
+
+        instance = self.instance
+        user_role = role_of(user)
+
+        if user_role == "operator":
+            user_branch_id = branch_of(user)
+            if user_branch_id is None:
+                raise serializers.ValidationError(
+                    {"sede": "No tienes una sede asignada."}
+                )
+
+            if instance is None:
+                if "sede" not in attrs or attrs["sede"] is None:
+                    sede = Sede.objects.filter(pk=user_branch_id).first()
+                    if sede is None:
+                        raise serializers.ValidationError(
+                            {"sede": "La sede asignada no existe."}
+                        )
+                    attrs["sede"] = sede
+                elif attrs["sede"].pk != user_branch_id:
+                    raise serializers.ValidationError(
+                        {"sede": "Solo puedes gestionar tu sede asignada."}
+                    )
+            else:
+                if instance.sede_id != user_branch_id:
+                    raise serializers.ValidationError(
+                        {"sede": "Solo puedes gestionar tu sede asignada."}
+                    )
+                if "sede" in attrs and (
+                    attrs["sede"] is None or attrs["sede"].pk != user_branch_id
+                ):
+                    raise serializers.ValidationError(
+                        {"sede": "No se puede trasladar una categoría a otra sede."}
+                    )
+
+        return attrs
+
 
 class MenuProductSerializer(serializers.ModelSerializer):
     # Se mantiene el nombre usado por los filtros del frontend existente.
@@ -37,9 +79,18 @@ class MenuProductSerializer(serializers.ModelSerializer):
             sede_id = obj.sede_id
         if sede_id is None:
             return None
-        return obj.inventarios.filter(sede_id=sede_id).first()
 
-    def get_stock_disponible(self, obj):
+        cache = getattr(self, "_inventario_cache", None)
+        if cache is None:
+            cache = {}
+            self._inventario_cache = cache
+
+        cache_key = (obj.pk, sede_id)
+        if cache_key not in cache:
+            cache[cache_key] = obj.inventarios.filter(sede_id=sede_id).first()
+        return cache[cache_key]
+
+    def get_stock_disponible(self, obj) -> int | None:
         inv = self._inventario_sede(obj)
         return inv.cantidad_disponible if inv is not None else None
 
@@ -131,15 +182,29 @@ class ManagedProductSerializer(MenuProductSerializer):
             sede = attrs.get("sede", getattr(instance, "sede", None))
             if category and not category.activo:
                 errors["categoria"] = "Selecciona una categoría activa."
-            if category and sede and category.sede_id != sede.pk:
+            elif category and sede and category.sede_id != sede.pk:
                 errors["categoria"] = "La categoría debe pertenecer a la sede del producto."
             if errors:
                 raise serializers.ValidationError(errors)
 
         sede = attrs.get("sede", getattr(instance, "sede", None))
-        if role_of(user) == "operator" and (not sede or sede.pk != branch_of(user)):
-            raise serializers.ValidationError({"sede": "Solo puedes gestionar tu sede asignada."})
-        if instance and "sede" in attrs and instance.sede_id and attrs["sede"].pk != instance.sede_id:
+        if role_of(user) == "operator":
+            user_branch_id = branch_of(user)
+            if user_branch_id is None:
+                raise serializers.ValidationError(
+                    {"sede": "No tienes una sede asignada."}
+                )
+            if not sede or sede.pk != user_branch_id:
+                raise serializers.ValidationError(
+                    {"sede": "Solo puedes gestionar tu sede asignada."}
+                )
+
+        if (
+            instance
+            and "sede" in attrs
+            and instance.sede_id
+            and attrs["sede"].pk != instance.sede_id
+        ):
             raise serializers.ValidationError(
                 {"sede": "No se puede trasladar un producto existente a otra sede."}
             )
