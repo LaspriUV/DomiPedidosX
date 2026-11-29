@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from order_entry.views import DetallePedidoClienteView, PedidoOperadorView
 from .views import (
     BranchListView,
     CustomerListView,
@@ -20,8 +21,10 @@ from .views import (
     TeamMemberListCreateView,
     TeamMemberAuditListView,
     CustomTokenObtainPairView,
+    
 )
 from .kitchen_views import KitchenOrderQueueView
+from .order_status_views import OrderStatusUpdateView
 
 from .catalog_views import (
     PublicCategoryListView,
@@ -32,6 +35,11 @@ from .catalog_views import (
     ManagedBranchListView,
     ManagedCategoryDetailView,
     InventoryAlertListView,
+)
+from .inventory_views import (
+    ManagedInventoryListCreateView,
+    ManagedInventoryDetailView,
+    ManagedInventoryDisableView,
 )
 
 urlpatterns = [
@@ -59,8 +67,14 @@ urlpatterns = [
     path("cart/", CartView.as_view(), name="cart"),
     path("cart/items/", CartItemAddView.as_view(), name="cart-items"),
     path("cart/items/<int:producto_id>/", CartItemDetailView.as_view(), name="cart-item-detail"),
+    path("management/inventory/", ManagedInventoryListCreateView.as_view(), name="managed-inventory"),
+    path("management/inventory/<int:pk>/", ManagedInventoryDetailView.as_view(), name="managed-inventory-detail"),
+    path("management/inventory/<int:pk>/disable/", ManagedInventoryDisableView.as_view(), name="managed-inventory-disable"),
     path("orders/", OrderListCreateView.as_view(), name="orders"),
+    path("orders/<int:pk>/", DetallePedidoClienteView.as_view(), name="customer-order-detail"),
+    path("management/orders/", PedidoOperadorView.as_view(), name="operator-order-create"),
     path("pedidos/cocina/", KitchenOrderQueueView.as_view(), name="kitchen-order-queue"),
+    path("pedidos/<int:pk>/estado/", OrderStatusUpdateView.as_view(), name="order-status-update"),
     path("orders/<int:pk>/cancel/", CustomerOrderCancelView.as_view(), name="order-cancel"),
     path("orders/<int:pk>/status/", OrderStatusView.as_view(), name="order-status"),
     path("team-members/", TeamMemberListCreateView.as_view(), name="team-members"),

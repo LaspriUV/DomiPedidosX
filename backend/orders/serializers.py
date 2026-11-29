@@ -21,6 +21,7 @@ from .models import (
     AuditoriaPersonal,
     Carrito,
     ItemCarrito,
+    HistorialEstadoPedido,
 )
 from .permissions import role_of, branch_of
 
@@ -298,60 +299,37 @@ class PedidosCocinaRespuestaSerializer(serializers.Serializer):
     pedidos_por_estado = PedidosCocinaColumnasSerializer()
 
 
+class LineaPedidoEntradaSerializer(serializers.Serializer):
+    producto_id = serializers.IntegerField(min_value=1)
+    cantidad = serializers.IntegerField(min_value=1, max_value=20)
+
+
 class PedidoCreateSerializer(serializers.Serializer):
     sede = serializers.PrimaryKeyRelatedField(queryset=Sede.objects.all())
     direccion_entrega = serializers.CharField(max_length=150)
     notas_cliente = serializers.CharField(
         max_length=500, required=False, allow_blank=True
     )
-    items = serializers.ListField(
-        child=serializers.DictField(),
-        min_length=1,
-    )
+    items = LineaPedidoEntradaSerializer(many=True, allow_empty=False)
 
-    def validate_items(self, items):
-        normalized = []
-
-        for item in items:
-            try:
-                producto_id = int(item.get("producto_id"))
-                cantidad = int(item.get("cantidad"))
-            except (TypeError, ValueError):
-                raise serializers.ValidationError(
-                    "Cada item requiere producto_id y cantidad válidos."
-                )
-
-            if cantidad < 1 or cantidad > 20:
-                raise serializers.ValidationError(
-                    "La cantidad debe estar entre 1 y 20."
-                )
-
-            normalized.append(
-                {
-                    "producto_id": producto_id,
-                    "cantidad": cantidad,
-                }
-            )
-
-        return normalized
+    def cliente_del_pedido(self, validated_data):
+        try:
+            return Cliente.objects.get(credencial__usuario=self.context["request"].user)
+        except Cliente.DoesNotExist:
+            raise serializers.ValidationError({"detail": "Esta cuenta no tiene perfil de cliente."})
 
     @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop("items")
-        request = self.context["request"]
-        try:
-            cliente = Cliente.objects.get(credencial__usuario=request.user)
-        except Cliente.DoesNotExist:
-            raise serializers.ValidationError({"detail": "Esta cuenta no tiene perfil de cliente."})
+        cliente = self.cliente_del_pedido(validated_data)
         from .catalog_views import in_branch, public_products
         product_ids = [item["producto_id"] for item in items_data]
         if len(product_ids) != len(set(product_ids)):
             raise serializers.ValidationError({"items": "Agrupa las cantidades de cada producto en una sola línea."})
         # Bloquea las filas mientras se confirma el pedido para validar la publicación.
         available = in_branch(public_products(), validated_data["sede"].pk).filter(pk__in=product_ids)
-        available_ids = list(available.values_list("pk", flat=True))
-        products = {p.pk: p for p in Producto.objects.select_for_update().filter(pk__in=available_ids)}
-        if len(products) != len(product_ids) or any(not p.activo for p in products.values()):
+        products = {p.pk: p for p in Producto.objects.select_for_update().filter(pk__in=product_ids).order_by("pk")}
+        if len(products) != len(product_ids) or available.count() != len(product_ids):
             raise serializers.ValidationError({"items": "Un producto ya no está disponible en esta sede. Actualiza el menú."})
 
         # HU-B14: Validar y descontar inventario por sede de forma atómica.
@@ -1005,3 +983,38 @@ class CarritoUpdateItemSerializer(serializers.Serializer):
     """Valida la actualización directa de la cantidad de un ítem en el carrito (HU-C2)."""
 
     cantidad = serializers.IntegerField(min_value=0, max_value=20)
+class PedidoEstadoUpdateSerializer(serializers.Serializer):
+    estado = serializers.ChoiceField(choices=Pedido.Estado.choices)
+
+
+class HistorialEstadoPedidoSerializer(serializers.ModelSerializer):
+    usuario_id = serializers.IntegerField(read_only=True)
+    usuario_username = serializers.CharField(
+        source="usuario.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = HistorialEstadoPedido
+        fields = [
+            "id",
+            "estado_anterior",
+            "estado_nuevo",
+            "usuario_id",
+            "usuario_username",
+            "rol_usuario",
+            "fecha_hora",
+        ]
+        read_only_fields = fields
+
+
+class PedidoEstadoRespuestaSerializer(serializers.Serializer):
+    id_pedido = serializers.IntegerField()
+    sede_id = serializers.IntegerField()
+    estado_anterior = serializers.CharField()
+    estado_actual = serializers.CharField()
+    fecha_cambio = serializers.DateTimeField()
+    timestamps_por_etapa = serializers.DictField(
+        child=serializers.DateTimeField()
+    )
+    historial = HistorialEstadoPedidoSerializer(many=True)

@@ -9,10 +9,14 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+from order_entry.serializers import PedidoClienteEntradaSerializer, PedidoDetalleSerializer
+from order_entry.views import pedidos_con_detalles
+from .order_state_machine import registrar_cambio_bajo_bloqueo
 from .models import (
     Cliente,
     Sede,
@@ -35,8 +39,6 @@ from .serializers import (
     AuditoriaPersonalSerializer,
     SedeSerializer,
     SedeHorarioSerializer,
-    PedidoSerializer,
-    PedidoCreateSerializer,
     CustomerProfileUpdateSerializer,
     PasswordChangeSerializer,
     CustomTokenObtainPairSerializer,
@@ -259,21 +261,30 @@ class SedeHorarioView(generics.RetrieveUpdateAPIView):
 class OrderListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id="listar_mis_pedidos", responses=PedidoDetalleSerializer(many=True))
     def get(self, request):
-        cliente = Cliente.objects.get(credencial__usuario=request.user)
-        pedidos = Pedido.objects.filter(cliente=cliente).order_by("-fecha_hora_pedido")
-        serializer = PedidoSerializer(pedidos, many=True)
+        try:
+            cliente = Cliente.objects.get(credencial__usuario=request.user)
+        except Cliente.DoesNotExist:
+            return Response(
+                {"detail": "Esta cuenta no tiene perfil de cliente."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        pedidos = pedidos_con_detalles().filter(cliente=cliente).order_by("-fecha_hora_pedido")
+        serializer = PedidoDetalleSerializer(pedidos, many=True)
         return Response(serializer.data)
 
+    @extend_schema(request=PedidoClienteEntradaSerializer, responses={201: PedidoDetalleSerializer})
     def post(self, request):
-        serializer = PedidoCreateSerializer(
+        serializer = PedidoClienteEntradaSerializer(
             data=request.data,
             context={"request": request},
         )
         if serializer.is_valid():
             pedido = serializer.save()
             return Response(
-                PedidoSerializer(pedido).data,
+                PedidoDetalleSerializer(pedido).data,
                 status=status.HTTP_201_CREATED,
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -288,6 +299,7 @@ class CustomerOrderCancelView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     NON_CANCELLABLE_STATES = {"Preparando", "Listo", "En Camino", "Entregado"}
 
+    @transaction.atomic
     def post(self, request, pk):
         rol = role_of(request.user)
         if rol not in {"customer", "operator", "admin"}:
@@ -299,19 +311,19 @@ class CustomerOrderCancelView(APIView):
         try:
             if rol == "customer":
                 cliente = Cliente.objects.get(credencial__usuario=request.user)
-                pedido = Pedido.objects.get(pk=pk, cliente=cliente)
+                pedido = Pedido.objects.select_for_update().get(pk=pk, cliente=cliente)
             elif rol == "operator":
                 sede_id = branch_of(request.user)
-                pedido = Pedido.objects.get(pk=pk, sede_id=sede_id)
+                pedido = Pedido.objects.select_for_update().get(pk=pk, sede_id=sede_id)
             else:
-                pedido = Pedido.objects.get(pk=pk)
+                pedido = Pedido.objects.select_for_update().get(pk=pk)
         except (Cliente.DoesNotExist, Pedido.DoesNotExist):
             return Response(
                 {"error": "Pedido no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if pedido.estado_pedido == "Cancelado":
+        if pedido.estado_pedido == Pedido.Estado.CANCELADO:
             return Response(
                 {
                     "error": "El pedido ya fue cancelado previamente.",
@@ -320,7 +332,7 @@ class CustomerOrderCancelView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if pedido.estado_pedido in self.NON_CANCELLABLE_STATES or pedido.estado_pedido != "Pendiente":
+        if pedido.estado_pedido != Pedido.Estado.PENDIENTE:
             return Response(
                 {
                     "error": (
@@ -332,18 +344,18 @@ class CustomerOrderCancelView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        with transaction.atomic():
-            pedido.estado_pedido = "Cancelado"
-            pedido.save(update_fields=["estado_pedido"])
+        registrar_cambio_bajo_bloqueo(
+            pedido, Pedido.Estado.CANCELADO, request.user, rol
+        )
 
-            for detalle in pedido.detalles.select_related("producto"):
-                inv = Inventario.objects.select_for_update().filter(
-                    producto=detalle.producto,
-                    sede=pedido.sede,
-                ).first()
-                if inv is not None:
-                    inv.cantidad_disponible += detalle.cantidad
-                    inv.save(update_fields=["cantidad_disponible"])
+        for detalle in pedido.detalles.select_related("producto"):
+            inv = Inventario.objects.select_for_update().filter(
+                producto=detalle.producto,
+                sede=pedido.sede,
+            ).first()
+            if inv is not None:
+                inv.cantidad_disponible += detalle.cantidad
+                inv.save(update_fields=["cantidad_disponible"])
 
         return Response(
             {
@@ -507,7 +519,6 @@ class CartItemDetailView(APIView):
         carrito = Carrito.objects.prefetch_related("items__producto").get(pk=carrito.pk)
         return Response(CarritoSerializer(carrito).data, status=status.HTTP_200_OK)
 
-
 class OrderStatusView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -536,6 +547,7 @@ class CustomerListView(APIView):
                 "apellidos": c.apellidos,
                 "correo": c.correo_cliente,
                 "telefono": c.telefono_cliente,
+                "direccion_residencia": c.direccion_residencia,
             }
             for c in clientes
         ]

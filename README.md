@@ -1,4 +1,8 @@
-# DomiPedidosX — sprint 1 de Emanuel
+# DomiPedidosX
+
+**Sprint 2 de Emanuel.** La [guía de despliegue y pruebas](docs/sprint2_emanuel.md) cubre el carrito, la cancelación confirmada, la toma de pedidos por operador y la interfaz adaptable. Incluye la configuración de Supabase, la revisión de migraciones y las pruebas en PostgreSQL.
+
+## Entrega anterior · sprint 1
 
 Entrega de **A4, A6, B4, B5, B6 y B8**, con las dependencias necesarias para ejecutarlas. Preparada para revisar e integrar en una rama; las historias de los demás integrantes no se declaran completadas.
 
