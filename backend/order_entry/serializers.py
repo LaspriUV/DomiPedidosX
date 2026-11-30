@@ -119,7 +119,7 @@ class PedidoOperadorEntradaSerializer(PedidoClienteEntradaSerializer):
     def validate_sede(self, sede):
         if sede.pk != branch_of(self.context["request"].user):
             raise PermissionDenied("Solo puedes registrar pedidos en tu sede asignada.")
-        return sede
+        return super().validate_sede(sede)
 
     def validate(self, attrs):
         if attrs["cliente_final"]:

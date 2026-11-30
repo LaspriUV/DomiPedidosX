@@ -146,6 +146,7 @@ class InventoryAlertListView(generics.ListAPIView):
 
     def get_queryset(self):
         qs = Inventario.objects.select_related("producto", "sede").filter(
+            activo=True,
             cantidad_disponible__lte=F("stock_minimo"),
             producto__activo=True,
         )

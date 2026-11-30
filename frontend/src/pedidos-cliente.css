@@ -1,5 +1,23 @@
 .menu-preview-grid { margin-top: 20px; }
 
+.service-hours-status,
+.service-hours-closed {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: .9rem;
+}
+
+.service-hours-status {
+  color: #215b38;
+  background: #e5f5e9;
+}
+
+.service-hours-closed {
+  color: #7a3515;
+  background: #fff0dc;
+}
+
 /* Fuerza disposición vertical de todo el recuadro "Mi pedido" y texto horizontal normal */
 .customer-cart {
   display: flex;

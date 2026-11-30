@@ -13,6 +13,11 @@ const productos = [
   { id: 1, name: 'Pizza', price: '9000.50', image: '/pizza.jpg' },
   { id: 2, name: 'Limonada', price: '5000' },
 ]
+const horarioAbierto = {
+  horario_atencion_apertura: '16:00:00',
+  horario_atencion_cierre: '01:00:00',
+  esta_abierta: true,
+}
 const navigate = vi.fn()
 const menu = (user = cliente, branch = '3', overrides = {}) =>
   <MenuPromociones key={`${user.id}:${branch}`} user={user} branch={branch} branchName="Centro"
@@ -26,11 +31,16 @@ const verDetalle = () => render(<PedidosCliente orderId="9" navigate={navigate} 
 const boton = name => screen.getByRole('button', { name })
 const resumen = () => within(screen.getByRole('complementary', { name: /^Mi pedido/ }))
 
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear() })
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  api.mockImplementation(async path => path.endsWith('/horario/') ? horarioAbierto : undefined)
+})
 
 it('C1/C3 suma unidades, conserva otros productos y aísla el carrito por cliente y sede', async () => {
   const user = userEvent.setup()
   const view = render(menu())
+  await waitFor(() => expect(boton('Agregar Pizza')).toBeEnabled())
   await user.click(boton('Agregar Pizza'))
   await user.click(boton('Agregar Pizza'))
   await user.click(boton('Agregar Limonada'))
@@ -54,10 +64,11 @@ it('C1/C3 suma unidades, conserva otros productos y aísla el carrito por client
 it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar', async () => {
   const user = userEvent.setup()
   render(menu())
+  await waitFor(() => expect(boton('Agregar Pizza')).toBeEnabled())
   await user.click(boton('Agregar Pizza'))
   await user.type(resumen().getByLabelText('Indicaciones para Pizza'), 'Sin cebolla')
   await user.click(boton('Continuar pedido'))
-  expect(api).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalledWith('/orders/', expect.anything())
   api.mockRejectedValueOnce(new Error('Revisa la conexión')).mockResolvedValueOnce({ id_pedido: 9 })
   await user.selectOptions(screen.getByLabelText('Medio de pago simulado'), 'tarjeta')
   await user.click(boton('Confirmar pedido'))
@@ -71,6 +82,21 @@ it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar'
     items: [{ producto_id: 1, cantidad: 1 }],
   })
   expect(localStorage.getItem('domi_carrito:28:3')).toBeNull()
+})
+
+it('deshabilita la compra fuera del horario de la sede', async () => {
+  const user = userEvent.setup()
+  api.mockImplementation(async path => path.endsWith('/horario/')
+    ? { ...horarioAbierto, esta_abierta: false }
+    : undefined)
+  render(menu())
+
+  expect(await screen.findByText(/La sede está fuera de horario/)).toBeVisible()
+  expect(boton('Agregar Pizza')).toBeDisabled()
+  expect(resumen().getByRole('button', { name: 'Continuar pedido' })).toBeDisabled()
+  await user.click(boton('Agregar Pizza'))
+  expect(resumen().getByRole('heading')).toHaveTextContent('0 unidades')
+  expect(api).not.toHaveBeenCalledWith('/orders/', expect.anything())
 })
 
 it('C5/C8 solo envía cancelación después de la segunda confirmación', async () => {

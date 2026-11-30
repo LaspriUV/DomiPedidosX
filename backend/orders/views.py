@@ -250,8 +250,13 @@ class BranchListView(generics.ListAPIView):
 
 
 class SedeHorarioView(generics.RetrieveUpdateAPIView):
-    queryset = Sede.objects.all()
     serializer_class = SedeHorarioSerializer
+
+    def get_queryset(self):
+        queryset = Sede.objects.all()
+        if role_of(self.request.user) == "operator":
+            return queryset.filter(pk=branch_of(self.request.user))
+        return queryset
 
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
@@ -466,6 +471,12 @@ class CartItemDetailView(APIView):
             return Response(
                 {"detail": "El producto no está en el carrito."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if carrito.sede_id and not carrito.sede.esta_en_horario():
+            return Response(
+                {"detail": "La sede está fuera de su horario de atención y no acepta pedidos."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         serializer = CarritoUpdateItemSerializer(data=request.data)

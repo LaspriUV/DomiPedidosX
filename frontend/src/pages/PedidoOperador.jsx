@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import useHorarioSede from '../hooks/useHorarioSede.js'
 import ImagenProducto from '../components/ImagenProducto.jsx'
+import { textoHorario } from '../utils/horario.js'
 import { money, visibleProducts } from '../utils/productos.js'
 import './pedido-operador.css'
 
@@ -10,6 +12,7 @@ const cantidades = Array.from({ length: 20 }, (_, index) => index + 1)
 const importeCentavos = (producto, unidades) => Math.round(Number(producto.precio_venta) * 100) * unidades
 
 export default function PedidoOperador({ user, onBack }) {
+  const { horario, error: errorHorario, cargando: cargandoHorario } = useHorarioSede(user.sede)
   const [clientes, setClientes] = useState([])
   const [productos, setProductos] = useState([])
   const [sede, setSede] = useState(null)
@@ -62,6 +65,16 @@ export default function PedidoOperador({ user, onBack }) {
   const subtotal = lineas.reduce((suma, p) => suma + importeCentavos(p, seleccion[p.id_producto]), 0) / 100
   const visibles = visibleProducts(productos, busqueda)
   const clienteActual = clientes.find(c => String(c.id) === cliente)
+  const pedidoHabilitado = horario?.esta_abierta === true
+  const mensajeHorario = errorHorario
+    ? 'No se pudo consultar el horario de la sede; los pedidos están deshabilitados.'
+    : cargandoHorario
+      ? 'Consultando el horario de atención…'
+      : horario?.esta_abierta
+        ? `Pedidos habilitados. Horario: ${textoHorario(horario)}`
+        : horario
+          ? `La sede está fuera de horario. Horario: ${textoHorario(horario)}`
+          : 'No se pudo confirmar que la sede esté abierta.'
 
   function elegirCliente(id) {
     setCliente(id)
@@ -99,6 +112,10 @@ export default function PedidoOperador({ user, onBack }) {
 
   async function registrar(event) {
     event.preventDefault()
+    if (!pedidoHabilitado) {
+      setError(mensajeHorario)
+      return
+    }
     if (envioEnCurso.current || !sede || !lineas.length) return
     if (modalidad === 'domicilio' && !direccion.trim()) {
       setError('Escribe la dirección de entrega.')
@@ -172,6 +189,10 @@ export default function PedidoOperador({ user, onBack }) {
             <div className="operator-fields">
               <section className="operator-card">
                 <h2>Datos del pedido</h2>
+                <p className={errorHorario || (horario && !horario.esta_abierta) ? 'service-hours-closed' : 'service-hours-status'}
+                  role={errorHorario ? 'alert' : 'status'}>
+                  {mensajeHorario}
+                </p>
                 <div className="operator-inputs">
                   <label className="operator-wide">Cliente
                     <select value={cliente} required disabled={enviando} onChange={e => elegirCliente(e.target.value)}>
@@ -219,7 +240,7 @@ export default function PedidoOperador({ user, onBack }) {
                     <li key={p.id_producto}>
                       <div className="operator-product-photo"><ImagenProducto src={p.imagen_url} name={p.nombre_producto} /></div>
                       <div className="operator-product-info"><strong>{p.nombre_producto}</strong><small>{money(p.precio_venta)}</small></div>
-                      <button type="button" className="secondary-button" disabled={enviando || seleccion[p.id_producto] >= 20}
+                      <button type="button" className="secondary-button" disabled={enviando || !pedidoHabilitado || seleccion[p.id_producto] >= 20}
                         aria-label={`Agregar ${p.nombre_producto}`}
                         onClick={() => cambiarCantidad(p.id_producto, (seleccion[p.id_producto] || 0) + 1)}>Agregar</button>
                     </li>
@@ -236,12 +257,12 @@ export default function PedidoOperador({ user, onBack }) {
                     <div><strong>{p.nombre_producto}</strong><span>{money(importeCentavos(p, seleccion[p.id_producto]) / 100)}</span></div>
                     <div>
                       <label>Cant.
-                        <select value={seleccion[p.id_producto]} disabled={enviando} aria-label={`Cantidad de ${p.nombre_producto}`}
+                        <select value={seleccion[p.id_producto]} disabled={enviando || !pedidoHabilitado} aria-label={`Cantidad de ${p.nombre_producto}`}
                           onChange={e => cambiarCantidad(p.id_producto, Number(e.target.value))}>
                           {cantidades.map(n => <option key={n} value={n}>{n}</option>)}
                         </select>
                       </label>
-                      <button type="button" className="operator-remove" disabled={enviando} aria-label={`Quitar ${p.nombre_producto}`}
+                      <button type="button" className="operator-remove" disabled={enviando || !pedidoHabilitado} aria-label={`Quitar ${p.nombre_producto}`}
                         onClick={() => cambiarCantidad(p.id_producto, 0)}>Quitar</button>
                     </div>
                   </li>
@@ -249,7 +270,7 @@ export default function PedidoOperador({ user, onBack }) {
               </ul>
               <p className="operator-subtotal"><span>Subtotal de productos</span><strong>{money(subtotal)}</strong></p>
               {error && <p role="alert" className="account-error">{error}</p>}
-              <button className="primary-button" type="submit" disabled={enviando || !lineas.length || !cliente}>
+              <button className="primary-button" type="submit" disabled={enviando || !pedidoHabilitado || !lineas.length || !cliente}>
                 {enviando ? 'Registrando…' : 'Registrar pedido'}
               </button>
             </section>

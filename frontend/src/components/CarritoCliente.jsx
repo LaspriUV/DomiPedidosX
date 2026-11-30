@@ -6,7 +6,7 @@ import DialogoPedido from './DialogoPedido.jsx'
 import ImagenProducto from './ImagenProducto.jsx'
 
 export default function CarritoCliente({ headingRef, user, branch, products, cart, catalogReady,
-  notice, busy, onBusy, onQuantity, onNote, onClear, navigate }) {
+  notice, busy, onBusy, onQuantity, onNote, onClear, navigate, orderingAllowed, scheduleMessage }) {
   const [review, setReview] = useState(false)
   const [address, setAddress] = useState(user.direccion_residencia || '')
   const [payment, setPayment] = useState('efectivo')
@@ -28,7 +28,10 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
 
   async function confirm(event) {
     event.preventDefault()
-    if (submitting.current || !catalogReady || !units || tooLong) return
+    if (submitting.current || !catalogReady || !orderingAllowed || !units || tooLong) {
+      if (!orderingAllowed) setError(scheduleMessage)
+      return
+    }
     if (!address.trim()) {
       setError('Escribe una dirección de entrega.')
       return
@@ -70,13 +73,13 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
           <strong>{money(importeLinea(product.price, cantidad))}</strong>
         </div>
         <div className="cart-quantity">
-          <button disabled={busy} aria-label={`Quitar una unidad de ${product.name}`} onClick={() => onQuantity(product, cantidad - 1)}>−</button>
+          <button disabled={busy || !orderingAllowed} aria-label={`Quitar una unidad de ${product.name}`} onClick={() => onQuantity(product, cantidad - 1)}>−</button>
           <span aria-label="Cantidad">{cantidad}</span>
-          <button disabled={busy || cantidad >= 20} aria-label={`Agregar una unidad de ${product.name}`} onClick={() => onQuantity(product, cantidad + 1)}>+</button>
-          <button className="cart-remove" disabled={busy} aria-label={`Eliminar ${product.name} del carrito`} onClick={() => onQuantity(product, 0)}>Quitar</button>
+          <button disabled={busy || !orderingAllowed || cantidad >= 20} aria-label={`Agregar una unidad de ${product.name}`} onClick={() => onQuantity(product, cantidad + 1)}>+</button>
+          <button className="cart-remove" disabled={busy || !orderingAllowed} aria-label={`Eliminar ${product.name} del carrito`} onClick={() => onQuantity(product, 0)}>Quitar</button>
         </div>
         <label className="cart-note">Indicaciones para {product.name}
-          <input value={nota} maxLength={180} disabled={busy} placeholder="Ej. sin cebolla" onChange={event => onNote(product.id, event.target.value)} />
+          <input value={nota} maxLength={180} disabled={busy || !orderingAllowed} placeholder="Ej. sin cebolla" onChange={event => onNote(product.id, event.target.value)} />
         </label>
       </div>
     )}
@@ -86,7 +89,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
       <div><dt>Domicilio incluido</dt><dd>{money(0)}</dd></div>
       <div className="order-total"><dt>Total</dt><dd>{money(subtotal)}</dd></div>
     </dl>
-    <button className="primary-button full" disabled={!units || !catalogReady || tooLong} onClick={() => { setError(''); setReview(true) }}>Continuar pedido</button>
+    <button className="primary-button full" disabled={!units || !catalogReady || !orderingAllowed || tooLong} onClick={() => { setError(''); setReview(true) }}>Continuar pedido</button>
     {review && <DialogoPedido titleId="revisar-pedido" busy={busy} onDismiss={() => setReview(false)}>
       <h2 id="revisar-pedido">Confirma tu pedido</h2>
       <p>{[user.nombres, user.apellidos].filter(Boolean).join(' ') || user.username}{user.telefono && ` · ${user.telefono}`}</p>
@@ -94,6 +97,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
       {notes && <p className="order-notes">{notes}</p>}
       <form onSubmit={confirm} aria-busy={busy}>
         <fieldset disabled={busy}>
+          {!orderingAllowed && <p role="status" className="service-hours-closed">{scheduleMessage}</p>}
           <label>Dirección de entrega
             <input value={address} onChange={event => setAddress(event.target.value)} required maxLength={150} autoComplete="street-address" />
           </label>
@@ -107,7 +111,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
           {!units && <p role="alert">Los productos seleccionados ya no están disponibles.</p>}
           <div className="form-actions">
             <button type="button" className="secondary-button" onClick={() => setReview(false)}>Volver al carrito</button>
-            <button className="primary-button" disabled={!units || !catalogReady || tooLong}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</button>
+            <button className="primary-button" disabled={!units || !catalogReady || !orderingAllowed || tooLong}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</button>
           </div>
         </fieldset>
       </form>

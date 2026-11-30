@@ -10,13 +10,22 @@ const operador = { username: 'ana.operador', role: 'operator', sede: 3 }
 const cliente = { id: 7, nombres: 'Lucía', apellidos: 'Cruz', telefono: '3001234567', direccion_residencia: 'Calle 8' }
 const producto = { id_producto: 18, nombre_producto: 'Limonada', precio_venta: '6500.00' }
 const registrar = vi.fn()
+let horarioAbierto = true
 
 beforeEach(() => {
   vi.resetAllMocks()
+  horarioAbierto = true
   api.mockImplementation(async (ruta, opciones) => {
     if (ruta === '/customers/') return [cliente]
     if (ruta === '/management/branches/') return [{ id_sede: 3, nombre_sede: 'Sede Centro' }]
     if (ruta === '/products/?sede=3') return [producto]
+    if (ruta === '/branches/3/horario/') {
+      return {
+        horario_atencion_apertura: '16:00:00',
+        horario_atencion_cierre: '01:00:00',
+        esta_abierta: horarioAbierto,
+      }
+    }
     if (ruta === '/management/orders/') return registrar(JSON.parse(opciones.body))
     throw new Error(`Ruta inesperada ${ruta}`)
   })
@@ -94,4 +103,13 @@ it('HU-C11 requiere una sede asignada antes de consultar datos de clientes', () 
   render(<PedidoOperador user={{ ...operador, sede: null }} onBack={vi.fn()} />)
   expect(screen.getByRole('alert')).toHaveTextContent('asignación de una sede')
   expect(api).not.toHaveBeenCalled()
+})
+
+it('bloquea la creación de pedidos del operador cuando la sede está cerrada', async () => {
+  horarioAbierto = false
+  render(<PedidoOperador user={operador} onBack={vi.fn()} />)
+  expect(await screen.findByText(/La sede está fuera de horario/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Agregar Limonada' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Registrar pedido' })).toBeDisabled()
+  expect(registrar).not.toHaveBeenCalled()
 })

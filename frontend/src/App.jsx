@@ -236,6 +236,7 @@ export default function App() {
   } else if (user.can_manage_menu && path === '/panel-operador') {
     content = (
       <PanelOperador
+        user={user}
         onNewOrder={user.role === 'operator' ? () => navigate('/panel-operador/nuevo-pedido') : undefined}
         onOpenMenu={() => navigate('/gestion-menu')}
         onOpenInventory={() => navigate('/gestion-inventario')}

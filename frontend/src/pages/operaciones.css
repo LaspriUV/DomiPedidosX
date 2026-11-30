@@ -685,6 +685,24 @@
   color: #172a42;
 }
 
+.operator-notifications-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.operator-notification-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: #d92d36;
+  padding: 0 5px;
+  color: #fff;
+  font-size: 11px;
+}
+
 .operator-orders {
   color: #172a42;
 }
@@ -736,6 +754,26 @@
   color: #627084;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.operator-stock-low {
+  background: #fff6df;
+  color: #946200;
+}
+
+.operator-stock-empty {
+  background: #fff0f0;
+  color: #b4232d;
+}
+
+.operator-stock-alert p {
+  margin-bottom: 0;
+}
+
+.operator-notifications-refresh-note {
+  margin-top: 16px;
+  color: #627084;
+  font-size: 12px;
 }
 
 .operator-cancel-note {

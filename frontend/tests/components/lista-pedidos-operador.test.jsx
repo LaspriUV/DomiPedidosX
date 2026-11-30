@@ -25,6 +25,7 @@ beforeEach(() => {
   api.mockImplementation(async ruta => {
     if (ruta === '/management/categories/') return []
     if (ruta === '/management/orders/?todos=true') return [pedido]
+    if (ruta === '/management/inventory/alerts/') return []
     throw new Error(`Ruta inesperada ${ruta}`)
   })
 })
@@ -39,4 +40,31 @@ it('muestra la lista completa de pedidos del operador al abrir su pestaña', asy
   expect(screen.getByText(/Lucía Cruz/)).toBeInTheDocument()
   expect(screen.getByText('2 × Limonada')).toBeInTheDocument()
   expect(api).toHaveBeenCalledWith('/management/orders/?todos=true')
+})
+
+it('avisa al operador cuando un producto alcanza el mínimo de stock', async () => {
+  api.mockImplementation(async ruta => {
+    if (ruta === '/management/categories/') return []
+    if (ruta === '/management/inventory/alerts/') {
+      return [{
+        id_inventario: 11,
+        nombre_producto: 'Limonada',
+        cantidad_disponible: 3,
+        stock_minimo: 3,
+        nivel: 'stock_bajo',
+      }]
+    }
+    throw new Error(`Ruta inesperada ${ruta}`)
+  })
+
+  const persona = userEvent.setup()
+  render(<PanelOperador />)
+  expect(await screen.findByLabelText('1 alerta de stock')).toBeInTheDocument()
+  await persona.click(screen.getByRole('button', { name: /Notificaciones/ }))
+
+  expect(await screen.findByText('Limonada')).toBeInTheDocument()
+  expect(screen.getByText('Stock bajo')).toBeInTheDocument()
+  expect(screen.getByText(
+    (_, element) => element.tagName === 'P' && element.textContent.replace(/\s+/g, ' ').includes('Quedan 3 unidades; el mínimo configurado es 3.')
+  )).toBeInTheDocument()
 })
