@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
+from order_entry.models import CLIENTE_FINAL_CORREO
 from orders.models import (
     Ciudad, Cliente, CredencialCliente, Departamento, Pedido, PerfilPersonal, Producto, Sede,
 )
@@ -65,11 +66,38 @@ class PedidoEntradaTests(APITestCase):
         self.assertEqual(pedido.registro_entrada.operador_creador, self.operador)
         self.assertEqual(pedido.registro_entrada.metodo_pago, "tarjeta")
         self.assertEqual(pedido.registro_entrada.modalidad, "mostrador")
+        self.assertFalse(response.data["cliente_final"])
         self.assertEqual(pedido.detalles.get().precio_unitario_aplicado, self.producto.precio_venta)
         self.client.force_authenticate(self.titular)
         detail = self.client.get(f"/api/orders/{pedido.pk}/")
         self.assertEqual(detail.data["detalles"][0]["nombre_producto"], self.producto.nombre_producto)
         self.assertEqual(detail.data["operador_creador"], self.operador.pk)
+
+    def test_cliente_final_guarda_contacto_sin_crear_credencial_y_no_aparece_como_registrado(self):
+        datos = self.datos()
+        datos.pop("cliente")
+        datos.update(
+            cliente_final=True,
+            contacto_nombre="Carlos Pérez",
+            contacto_telefono="3001234567",
+        )
+        self.client.force_authenticate(self.operador)
+        response = self.client.post("/api/management/orders/", datos, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        pedido = Pedido.objects.get(pk=response.data["id_pedido"])
+        cliente_final = Cliente.objects.get(correo_cliente=CLIENTE_FINAL_CORREO)
+        self.assertEqual(pedido.cliente, cliente_final)
+        self.assertFalse(CredencialCliente.objects.filter(cliente=cliente_final).exists())
+        self.assertTrue(pedido.registro_entrada.cliente_final)
+        self.assertEqual(pedido.registro_entrada.contacto_nombre, "Carlos Pérez")
+        self.assertEqual(pedido.registro_entrada.contacto_telefono, "3001234567")
+        self.assertEqual(response.data["cliente_nombre"], "Carlos Pérez")
+        self.assertEqual(response.data["telefono_cliente"], "3001234567")
+
+        clientes = self.client.get("/api/customers/")
+        self.assertEqual(clientes.status_code, 200)
+        self.assertNotIn(cliente_final.pk, [cliente["id"] for cliente in clientes.data])
 
     def test_operador_solo_su_sede_y_solo_rol_operador(self):
         self.assertEqual(self.crear_operador(sede=self.otra_sede.pk).status_code, 403)
@@ -78,6 +106,44 @@ class PedidoEntradaTests(APITestCase):
             respuesta = self.client.post("/api/management/orders/", self.datos(), format="json")
             self.assertEqual(respuesta.status_code, 403 if usuario else 401)
         self.assertFalse(Pedido.objects.exists())
+
+    def test_operador_lista_solo_pedidos_activos_de_su_sede(self):
+        pedido_activo = self.crear_operador().data["id_pedido"]
+        Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.otra_sede,
+            direccion_entrega="Otra sede",
+        )
+        pedido_cancelado = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            direccion_entrega="Pedido terminado",
+            estado_pedido=Pedido.Estado.CANCELADO,
+        )
+        pedido_entregado = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            direccion_entrega="Pedido entregado",
+            estado_pedido=Pedido.Estado.ENTREGADO,
+        )
+
+        self.client.force_authenticate(self.operador)
+        respuesta = self.client.get("/api/management/orders/")
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([pedido["id_pedido"] for pedido in respuesta.data], [pedido_activo])
+        self.assertEqual(respuesta.data[0]["cliente_nombre"], "ana Prueba")
+        self.assertEqual(respuesta.data[0]["sede_nombre"], "Centro")
+
+        todos = self.client.get("/api/management/orders/?todos=true")
+        self.assertEqual(todos.status_code, 200)
+        self.assertEqual(
+            {pedido["id_pedido"] for pedido in todos.data},
+            {pedido_activo, pedido_cancelado.pk, pedido_entregado.pk},
+        )
+
+        self.client.force_authenticate(self.cocina)
+        self.assertEqual(self.client.get("/api/management/orders/").status_code, 403)
 
     def test_validacion_no_deja_pedidos_parciales(self):
         for cambios in (
@@ -91,6 +157,16 @@ class PedidoEntradaTests(APITestCase):
                 self.assertEqual(self.crear_operador(**cambios).status_code, 400)
         self.assertFalse(Pedido.objects.exists())
         self.assertFalse(RegistroPedido.objects.exists())
+
+    def test_cliente_final_exige_nombre_y_telefono(self):
+        datos = self.datos()
+        datos.pop("cliente")
+        datos.update(cliente_final=True, contacto_nombre=" ", contacto_telefono="")
+        response = self.crear_operador(**datos)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("contacto_nombre", response.data)
+        self.assertIn("contacto_telefono", response.data)
+        self.assertFalse(Pedido.objects.exists())
 
     def test_cliente_solo_puede_crear_para_si_mismo(self):
         self.client.force_authenticate(self.titular)

@@ -349,8 +349,7 @@ class Pedido(models.Model):
     class Estado(models.TextChoices):
         PENDIENTE = "Pendiente", "Pendiente"
         PREPARANDO = "Preparando", "Preparando"
-        LISTO = "Listo", "Listo"
-        EN_CAMINO = "En camino", "En camino"
+        EN_CAMINO = "En Camino", "En Camino"
         ENTREGADO = "Entregado", "Entregado"
         CANCELADO = "Cancelado", "Cancelado"
 

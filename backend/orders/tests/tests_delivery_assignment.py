@@ -16,6 +16,7 @@ from orders.models import (
     PerfilTrabajador,
     Repartidor,
     Sede,
+    PerfilPersonal,
 )
 
 User = get_user_model()
@@ -64,7 +65,7 @@ class DeliveryAssignmentIntegrationTests(TestCase):
         self.pedido = Pedido.objects.create(
             cliente=self.cliente,
             sede=self.sede,
-            estado_pedido=Pedido.Estado.LISTO,
+            estado_pedido=Pedido.Estado.EN_CAMINO,
             direccion_entrega="Calle 15 # 8-40",
         )
         self.client.force_authenticate(user=self.operador)
@@ -163,3 +164,111 @@ class DeliveryAssignmentIntegrationTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.pedido.refresh_from_db()
         self.assertIsNone(self.pedido.repartidor_id)
+
+    def test_repartidor_consulta_solo_sus_pedidos_activos_de_su_sede(self):
+        PerfilTrabajador.objects.create(
+            usuario=self.user_rep_1,
+            rol=PerfilTrabajador.Rol.REPARTIDOR,
+            sede=self.sede,
+        )
+        repartidor = self._crear_repartidor("555", "3005555555", self.user_rep_1)
+        otro_repartidor = self._crear_repartidor("666", "3006666666", self.user_rep_2)
+        self.pedido.repartidor = repartidor
+        self.pedido.save(update_fields=["repartidor"])
+        otro_pedido = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            repartidor=otro_repartidor,
+            estado_pedido=Pedido.Estado.EN_CAMINO,
+            direccion_entrega="Otra dirección",
+        )
+        disponible = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            estado_pedido=Pedido.Estado.EN_CAMINO,
+            direccion_entrega="Dirección sin asignar",
+        )
+
+        self.client.force_authenticate(self.user_rep_1)
+        respuesta = self.client.get("/api/repartidor/pedidos/")
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        pedidos_por_id = {
+            pedido["id_pedido"]: pedido for pedido in respuesta.data
+        }
+        self.assertEqual(
+            set(pedidos_por_id),
+            {self.pedido.pk, disponible.pk},
+        )
+        self.assertEqual(respuesta.data[0]["cliente_nombre"], "Laura Gomez")
+        self.assertEqual(respuesta.data[0]["sede_nombre"], "Sede Norte")
+        self.assertTrue(pedidos_por_id[self.pedido.pk]["asignado_a_mi"])
+        self.assertFalse(pedidos_por_id[disponible.pk]["asignado_a_mi"])
+        self.assertNotIn(otro_pedido.pk, [pedido["id_pedido"] for pedido in respuesta.data])
+
+        self.client.force_authenticate(self.operador)
+        self.assertEqual(self.client.get("/api/repartidor/pedidos/").status_code, 403)
+
+    def test_repartidor_acepta_pedido_en_camino_y_luego_puede_entregarlo(self):
+        PerfilTrabajador.objects.create(
+            usuario=self.user_rep_1,
+            rol=PerfilTrabajador.Rol.REPARTIDOR,
+            sede=self.sede,
+        )
+        repartidor = self._crear_repartidor("777", "3007777777", self.user_rep_1)
+        disponible = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            estado_pedido=Pedido.Estado.EN_CAMINO,
+            direccion_entrega="Calle 30 # 10-10",
+        )
+        self.client.force_authenticate(self.user_rep_1)
+
+        respuesta_aceptar = self.client.post(
+            f"/api/repartidor/pedidos/{disponible.pk}/aceptar/"
+        )
+
+        self.assertEqual(respuesta_aceptar.status_code, status.HTTP_200_OK)
+        self.assertEqual(respuesta_aceptar.data["estado_pedido"], Pedido.Estado.EN_CAMINO)
+        self.assertTrue(respuesta_aceptar.data["asignado_a_mi"])
+        disponible.refresh_from_db()
+        self.assertEqual(disponible.repartidor_id, repartidor.id_repartidor)
+
+        respuesta_entregar = self.client.patch(
+            f"/api/pedidos/{disponible.pk}/estado/",
+            {"estado": Pedido.Estado.ENTREGADO},
+            format="json",
+        )
+        self.assertEqual(respuesta_entregar.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            respuesta_entregar.data["estado_actual"],
+            Pedido.Estado.ENTREGADO,
+        )
+
+    def test_otro_repartidor_no_puede_aceptar_un_pedido_ya_asignado(self):
+        PerfilTrabajador.objects.create(
+            usuario=self.user_rep_1,
+            rol=PerfilTrabajador.Rol.REPARTIDOR,
+            sede=self.sede,
+        )
+        PerfilTrabajador.objects.create(
+            usuario=self.user_rep_2,
+            rol=PerfilTrabajador.Rol.REPARTIDOR,
+            sede=self.sede,
+        )
+        self._crear_repartidor("888", "3008888888", self.user_rep_1)
+        repartidor_2 = self._crear_repartidor("999", "3009999999", self.user_rep_2)
+        pedido = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.sede,
+            repartidor=repartidor_2,
+            estado_pedido=Pedido.Estado.EN_CAMINO,
+            direccion_entrega="Calle 40 # 11-11",
+        )
+        self.client.force_authenticate(self.user_rep_1)
+
+        response = self.client.post(
+            f"/api/repartidor/pedidos/{pedido.pk}/aceptar/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)

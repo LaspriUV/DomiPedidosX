@@ -9,7 +9,7 @@ from .order_state_machine import (
     OrderStateTransitionError,
     transition_order_status,
 )
-from .permissions import IsKitchenOrDeliveryStaff
+from .permissions import IsOrderStatusUpdater
 from .serializers import (
     PedidoEstadoRespuestaSerializer,
     PedidoEstadoUpdateSerializer,
@@ -17,16 +17,17 @@ from .serializers import (
 
 
 class OrderStatusUpdateView(APIView):
-    permission_classes = [IsKitchenOrDeliveryStaff]
+    permission_classes = [IsOrderStatusUpdater]
 
     @extend_schema(
         tags=["Pedidos"],
         summary="Actualizar el estado de un pedido",
         description=(
             "Ejecuta una transición válida en la máquina de estados del pedido. "
-            "Cocinero puede avanzar Pendiente -> Preparando -> Listo. "
-            "Repartidor puede avanzar Listo -> En camino -> Entregado. "
-            "Restringido a pedidos de la sede asignada al usuario."
+            "Cocina puede avanzar Pendiente -> Preparando -> En Camino. "
+            "El operador puede confirmar En Camino -> Entregado solo para recogidas en mostrador. "
+            "El repartidor asignado puede avanzar En Camino -> Entregado, "
+            "después de aceptar el pedido. Restringido a la sede del usuario."
         ),
         request=PedidoEstadoUpdateSerializer,
         responses={

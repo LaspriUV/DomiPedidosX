@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import PedidosActivosOperador from '../components/PedidosActivosOperador.jsx'
+import ListaPedidosOperador from '../components/ListaPedidosOperador.jsx'
 
 export default function PanelOperador({
   onOpenMenu,
@@ -119,17 +121,27 @@ export default function PanelOperador({
         </div>
       </header>
 
-      <nav style={{ borderBottom: '1px solid #ccc', marginBottom: '2rem' }}>
+      <nav className="operator-tabs" aria-label="Secciones del operador">
         <button
-          style={{
-            padding: '0.5rem 1rem',
-            borderBottom: activeTab === 'categorias' ? '2px solid black' : 'none',
-            background: 'none',
-            fontWeight: 'bold',
-          }}
+          className="operator-tab"
+          aria-pressed={activeTab === 'categorias'}
           onClick={() => setActiveTab('categorias')}
         >
           Gestión de Categorías
+        </button>
+        <button
+          className="operator-tab"
+          aria-pressed={activeTab === 'pedidos'}
+          onClick={() => setActiveTab('pedidos')}
+        >
+          Pedidos activos
+        </button>
+        <button
+          className="operator-tab"
+          aria-pressed={activeTab === 'lista-pedidos'}
+          onClick={() => setActiveTab('lista-pedidos')}
+        >
+          Lista de pedidos
         </button>
       </nav>
 
@@ -213,6 +225,8 @@ export default function PanelOperador({
           </table>
         </section>
       )}
+      {activeTab === 'pedidos' && <PedidosActivosOperador />}
+      {activeTab === 'lista-pedidos' && <ListaPedidosOperador />}
     </div>
   )
 }

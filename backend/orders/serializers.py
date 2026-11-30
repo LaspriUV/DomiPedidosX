@@ -271,6 +271,12 @@ class PedidoCocinaItemSerializer(serializers.ModelSerializer):
 
 class PedidoCocinaSerializer(serializers.ModelSerializer):
     sede_id = serializers.IntegerField(read_only=True)
+    sede_nombre = serializers.CharField(source="sede.nombre_sede", read_only=True)
+    modalidad = serializers.CharField(
+        source="registro_entrada.modalidad",
+        read_only=True,
+        default=None,
+    )
     detalles = PedidoCocinaItemSerializer(many=True, read_only=True)
 
     class Meta:
@@ -278,6 +284,8 @@ class PedidoCocinaSerializer(serializers.ModelSerializer):
         fields = [
             "id_pedido",
             "sede_id",
+            "sede_nombre",
+            "modalidad",
             "estado_pedido",
             "fecha_hora_pedido",
             "notas_cliente",
@@ -289,7 +297,7 @@ class PedidoCocinaSerializer(serializers.ModelSerializer):
 class PedidosCocinaColumnasSerializer(serializers.Serializer):
     recibidos = PedidoCocinaSerializer(many=True)
     en_preparacion = PedidoCocinaSerializer(many=True)
-    listos = PedidoCocinaSerializer(many=True)
+    en_camino = PedidoCocinaSerializer(many=True)
 
 
 class PedidosCocinaRespuestaSerializer(serializers.Serializer):

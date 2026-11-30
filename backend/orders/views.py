@@ -28,6 +28,7 @@ from .models import (
     Carrito,
     ItemCarrito,
 )
+from order_entry.models import CLIENTE_FINAL_CORREO
 from .permissions import role_of, branch_of, IsAdministrator, IsOrderManager
 from .serializers import (
     RegisterSerializer,
@@ -297,7 +298,7 @@ class CustomerOrderCancelView(APIView):
     """
 
     permission_classes = [permissions.IsAuthenticated]
-    NON_CANCELLABLE_STATES = {"Preparando", "Listo", "En Camino", "Entregado"}
+    NON_CANCELLABLE_STATES = {"Preparando", "En Camino", "Entregado"}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -539,7 +540,9 @@ class CustomerListView(APIView):
     permission_classes = [IsOrderManager]
 
     def get(self, request):
-        clientes = Cliente.objects.select_related("credencial__usuario").all()
+        clientes = Cliente.objects.exclude(
+            correo_cliente=CLIENTE_FINAL_CORREO
+        ).select_related("credencial__usuario")
         data = [
             {
                 "id": c.id_cliente,

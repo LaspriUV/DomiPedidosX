@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.utils import timezone
 
+from order_entry.models import RegistroPedido
+
 from .models import HistorialEstadoPedido, Pedido
 from .permissions import branch_of, role_of
 from .signals import pedido_estado_cambiado
@@ -11,10 +13,7 @@ ALLOWED_TRANSITIONS = {
         Pedido.Estado.PREPARANDO: "kitchen",
     },
     Pedido.Estado.PREPARANDO: {
-        Pedido.Estado.LISTO: "kitchen",
-    },
-    Pedido.Estado.LISTO: {
-        Pedido.Estado.EN_CAMINO: "courier",
+        Pedido.Estado.EN_CAMINO: "kitchen",
     },
     Pedido.Estado.EN_CAMINO: {
         Pedido.Estado.ENTREGADO: "courier",
@@ -24,6 +23,7 @@ ALLOWED_TRANSITIONS = {
 ROLE_LABELS = {
     "kitchen": "cocinero",
     "courier": "repartidor",
+    "operator": "operador",
 }
 
 
@@ -55,9 +55,9 @@ def transition_order_status(pedido_id, nuevo_estado, usuario):
         - OrderStateTransitionError si el estado o la transición no son válidos.
     """
     rol = role_of(usuario)
-    if rol not in {"kitchen", "courier"}:
+    if rol not in {"operator", "kitchen", "courier"}:
         raise OrderStatePermissionError(
-            "Solo el personal de cocina o repartidores pueden actualizar el estado del pedido."
+            "Solo el personal de cocina, operadores o repartidores pueden actualizar el estado del pedido."
         )
 
     sede_usuario = branch_of(usuario)
@@ -79,6 +79,13 @@ def transition_order_status(pedido_id, nuevo_estado, usuario):
                 "No tienes permiso para actualizar pedidos de otra sede."
             )
 
+        if rol == "courier" and (
+            pedido.repartidor is None or pedido.repartidor.usuario_id != usuario.id
+        ):
+            raise OrderStatePermissionError(
+                "Debes aceptar este pedido antes de marcarlo como entregado."
+            )
+
         estado_anterior = pedido.estado_pedido
         transiciones_validas = ALLOWED_TRANSITIONS.get(estado_anterior, {})
 
@@ -96,7 +103,18 @@ def transition_order_status(pedido_id, nuevo_estado, usuario):
             raise OrderStateTransitionError(detalle)
 
         rol_requerido = transiciones_validas[nuevo_estado]
-        if rol != rol_requerido:
+        if rol == "operator":
+            registro = getattr(pedido, "registro_entrada", None)
+            if not (
+                estado_anterior == Pedido.Estado.EN_CAMINO
+                and nuevo_estado == Pedido.Estado.ENTREGADO
+                and registro is not None
+                and registro.modalidad == RegistroPedido.Modalidad.MOSTRADOR
+            ):
+                raise OrderStatePermissionError(
+                    "El operador solo puede confirmar la recogida de pedidos de mostrador en estado En Camino."
+                )
+        elif rol != rol_requerido:
             raise OrderStatePermissionError(
                 f"Solo un {ROLE_LABELS[rol_requerido]} puede cambiar el pedido "
                 f"de '{estado_anterior}' a '{nuevo_estado}'."

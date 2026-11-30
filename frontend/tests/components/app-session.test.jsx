@@ -13,11 +13,17 @@ it.each([
   ['customer', false, '/menu', 'Menú del cliente'],
   ['operator', true, '/gestion-menu', 'Gestionar menú'],
   ['admin', true, '/gestion-menu', 'Gestionar menú'],
-  ['kitchen', false, '/personal', 'Cocina'],
-  ['courier', false, '/personal', 'Reparto'],
+  ['kitchen', false, '/personal', 'Tablero de cocina'],
+  ['courier', false, '/personal', 'Pedidos asignados'],
   [null, false, '/personal', 'Cuenta sin asignación'],
 ])('A4: dirige %s a su sección y no expone el carrito a personal', async (role, can_manage_menu, path, heading) => {
-  api.mockImplementation(async endpoint => endpoint === '/me/' ? { role, can_manage_menu, username: 'prueba', sede: 1 } : [])
+  api.mockImplementation(async endpoint => {
+    if (endpoint === '/me/') return { role, can_manage_menu, username: 'prueba', sede: 1 }
+    if (endpoint === '/pedidos/cocina/') {
+      return { pedidos_por_estado: { recibidos: [], en_preparacion: [], en_camino: [] } }
+    }
+    return []
+  })
   render(<App />)
   await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
   expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()

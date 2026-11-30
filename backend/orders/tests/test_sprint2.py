@@ -341,7 +341,7 @@ class Sprint2WilliamTests(APITestCase):
         self.assertEqual(pedido.estado_pedido, "Cancelado")
 
     def test_restringe_cancelacion_cuando_esta_en_preparacion_o_posterior(self):
-        for estado in ["Preparando", "Listo", "En Camino", "Entregado"]:
+        for estado in ["Preparando", "En Camino", "Entregado"]:
             pedido = Pedido.objects.create(
                 cliente=self.cliente,
                 sede=self.sede_norte,
