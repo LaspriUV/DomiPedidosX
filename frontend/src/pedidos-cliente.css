@@ -217,6 +217,18 @@
 .order-state { padding: 5px 10px; border-radius: 99px; font-size: .8rem; font-weight: 700; color: #213c52; background: #e7eff6; }
 .order-notice { background: #e5f5e9; color: #215b38; border-radius: 8px; padding: 12px; }
 .order-detail .cancel-order { margin-top: 12px; color: #962234; }
+.courier-feedback-form, .courier-feedback-result { margin-top: 22px; border-top: 1px solid #dce4eb; padding-top: 18px; }
+.courier-feedback-form { display: grid; gap: 10px; }
+.courier-feedback-form h2, .courier-feedback-result h2 { margin: 0; }
+.courier-rating-stars { display: flex; gap: 6px; }
+.courier-rating-star { border: 0; background: transparent; padding: 4px; color: #9aa8b5; font-size: 2rem; cursor: pointer; }
+.courier-rating-star.selected { color: #e5a900; }
+.courier-rating-star:focus-visible { outline: 2px solid #14263d; outline-offset: 2px; }
+.courier-feedback-form label { font-weight: 650; }
+.courier-feedback-form textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid #bdcbd8; border-radius: 6px; padding: 10px; color: #243b51; font: inherit; }
+.courier-feedback-form small { color: #566a7e; text-align: right; }
+.courier-feedback-form button[type='submit'] { justify-self: start; }
+.courier-feedback-result > p:first-of-type { color: #e5a900; font-size: 1.4rem; letter-spacing: .12em; }
 @media (max-width: 600px) {
   .cart-quantity button { min-width: 44px; min-height: 44px; }
   .customer-order-card > div { flex-basis: 100%; }

@@ -134,3 +134,53 @@ it('C5 muestra el rechazo del servidor si cocina inicia la preparación durante 
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument())
   expect(screen.getByText('Preparando')).toBeVisible()
 })
+
+it('permite calificar al repartidor y muestra la observación guardada en el pedido', async () => {
+  const user = userEvent.setup()
+  api.mockImplementation(async (path, options) => {
+    if (path === '/orders/9/') {
+      return {
+        ...pedido,
+        estado_pedido: 'Entregado',
+        modalidad: 'domicilio',
+        puede_calificar_repartidor: true,
+        calificacion_repartidor: null,
+        observacion_repartidor: '',
+      }
+    }
+    if (path === '/orders/9/calificar-repartidor/' && options.method === 'POST') {
+      return {
+        calificacion_repartidor: 5,
+        observacion_repartidor: 'Llegó rápido y fue amable.',
+      }
+    }
+    throw new Error(`Ruta inesperada ${path}`)
+  })
+
+  verDetalle()
+  await user.click(await screen.findByRole('button', { name: '5 estrellas' }))
+  await user.type(
+    screen.getByLabelText('Descripción, reporte o reclamo (opcional)'),
+    'Llegó rápido y fue amable.'
+  )
+  await user.click(screen.getByRole('button', { name: 'Enviar calificación' }))
+
+  expect(api).toHaveBeenCalledWith('/orders/9/calificar-repartidor/', {
+    method: 'POST',
+    body: JSON.stringify({
+      calificacion_repartidor: 5,
+      observacion_repartidor: 'Llegó rápido y fue amable.',
+    }),
+  })
+  expect(await screen.findByText('Gracias por compartir tu opinión sobre la entrega.')).toBeVisible()
+  expect(screen.getByText('Llegó rápido y fue amable.')).toBeVisible()
+  expect(screen.queryByRole('form', { name: 'Calificar servicio del repartidor' })).not.toBeInTheDocument()
+})
+
+it('solo muestra la opción de calificar cuando el pedido está entregado y tiene repartidor', async () => {
+  api.mockResolvedValue({ ...pedido, puede_calificar_repartidor: false })
+  verDetalle()
+
+  await screen.findByText('Pedido #9')
+  expect(screen.queryByRole('form', { name: 'Calificar servicio del repartidor' })).not.toBeInTheDocument()
+})

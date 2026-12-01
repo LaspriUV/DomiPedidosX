@@ -79,6 +79,29 @@ it('permite al administrador consultar todas las sedes o filtrar ambas listas po
   expect(api).toHaveBeenCalledWith('/management/orders/?todos=true&sede=2')
 })
 
+it('muestra la puntuación y observación del repartidor en el historial del pedido', async () => {
+  api.mockImplementation(async ruta => {
+    if (ruta === '/management/categories/') return []
+    if (ruta === '/management/inventory/alerts/') return []
+    if (ruta === '/management/orders/?todos=true') {
+      return [{
+        ...pedido,
+        calificacion_repartidor: 2,
+        observacion_repartidor: 'El pedido llegó tarde.',
+      }]
+    }
+    throw new Error(`Ruta inesperada ${ruta}`)
+  })
+
+  const persona = userEvent.setup()
+  render(<PanelOperador user={{ role: 'operator' }} />)
+  await persona.click(screen.getByRole('button', { name: 'Lista de pedidos' }))
+
+  const etiquetaCalificacion = await screen.findByText('Calificación del repartidor:')
+  expect(etiquetaCalificacion.parentElement).toHaveTextContent('(2/5)')
+  expect(screen.getByText('El pedido llegó tarde.')).toBeInTheDocument()
+})
+
 it('avisa al operador cuando un producto alcanza el mínimo de stock', async () => {
   api.mockImplementation(async ruta => {
     if (ruta === '/management/categories/') return []

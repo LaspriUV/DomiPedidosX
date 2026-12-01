@@ -16,6 +16,9 @@ export default function PedidosCliente({ orderId, navigate }) {
   const [attempt, setAttempt] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [calificacion, setCalificacion] = useState(0)
+  const [observacion, setObservacion] = useState('')
+  const [enviandoCalificacion, setEnviandoCalificacion] = useState(false)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const submitting = useRef(false)
@@ -63,6 +66,34 @@ export default function PedidosCliente({ orderId, navigate }) {
     }
   }
 
+  async function submitCourierFeedback(event) {
+    event.preventDefault()
+    if (enviandoCalificacion || !data?.puede_calificar_repartidor || !calificacion) return
+
+    setEnviandoCalificacion(true)
+    setActionError('')
+    setNotice('')
+    try {
+      const resultado = await api(`/orders/${data.id_pedido}/calificar-repartidor/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          calificacion_repartidor: calificacion,
+          observacion_repartidor: observacion.trim(),
+        }),
+      })
+      setData(current => ({
+        ...current,
+        ...resultado,
+        puede_calificar_repartidor: false,
+      }))
+      setNotice('Gracias por compartir tu opinión sobre la entrega.')
+    } catch (error) {
+      setActionError(error.message)
+    } finally {
+      setEnviandoCalificacion(false)
+    }
+  }
+
   return <main className="customer-orders">
     <nav aria-label="Navegación de pedidos">
       <button className="secondary-button" onClick={() => navigate('/menu')}>Volver al menú</button>
@@ -97,6 +128,55 @@ export default function PedidosCliente({ orderId, navigate }) {
       {data.direccion_entrega && <p><strong>Entrega</strong><br />{data.direccion_entrega}</p>}
       {data.metodo_pago && <p><strong>Medio de pago</strong><br />{data.metodo_pago}</p>}
       {data.notas_cliente && <p className="order-notes"><strong>Indicaciones</strong><br />{data.notas_cliente}</p>}
+      {data.calificacion_repartidor != null ? (
+        <section className="courier-feedback-result" aria-label="Calificación del servicio de entrega">
+          <h2>Calificación del servicio de entrega</h2>
+          <p aria-label={`${data.calificacion_repartidor} de 5 estrellas`}>
+            {'★'.repeat(data.calificacion_repartidor)}{'☆'.repeat(5 - data.calificacion_repartidor)}
+            {' '} {data.calificacion_repartidor} de 5 estrellas
+          </p>
+          {data.observacion_repartidor && (
+            <p className="order-notes">
+              <strong>Observaciones enviadas</strong><br />{data.observacion_repartidor}
+            </p>
+          )}
+        </section>
+      ) : data.puede_calificar_repartidor && (
+        <form
+          className="courier-feedback-form"
+          aria-label="Calificar servicio del repartidor"
+          onSubmit={submitCourierFeedback}
+        >
+          <h2>Califica el servicio del repartidor</h2>
+          <p>Tu opinión quedará asociada a este pedido.</p>
+          <div className="courier-rating-stars" role="group" aria-label="Puntuación del repartidor">
+            {[1, 2, 3, 4, 5].map(value => (
+              <button
+                key={value}
+                className={calificacion >= value ? 'courier-rating-star selected' : 'courier-rating-star'}
+                type="button"
+                aria-label={`${value} ${value === 1 ? 'estrella' : 'estrellas'}`}
+                aria-pressed={calificacion === value}
+                onClick={() => setCalificacion(value)}
+              >
+                ★
+              </button>
+            ))}
+          </div>
+          <label htmlFor="observacion-repartidor">Descripción, reporte o reclamo (opcional)</label>
+          <textarea
+            id="observacion-repartidor"
+            maxLength={500}
+            rows={4}
+            value={observacion}
+            onChange={event => setObservacion(event.target.value)}
+          />
+          <small>{observacion.length}/500 caracteres</small>
+          <button className="primary-button" type="submit" disabled={!calificacion || enviandoCalificacion}>
+            {enviandoCalificacion ? 'Enviando…' : 'Enviar calificación'}
+          </button>
+        </form>
+      )}
       {data.estado_pedido === 'Pendiente' && <button className="secondary-button cancel-order" onClick={() => { setActionError(''); setConfirming(true) }}>Cancelar pedido</button>}
       {confirming && <DialogoPedido titleId="cancelar-pedido" busy={busy} onDismiss={() => setConfirming(false)}>
         <h2 id="cancelar-pedido">¿Cancelar el pedido #{data.id_pedido}?</h2>

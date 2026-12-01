@@ -1,13 +1,15 @@
 from drf_spectacular.utils import extend_schema
+from django.db import transaction
 from django.db.models import Prefetch
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from orders.models import DetallePedido, Pedido, Sede
+from orders.models import Cliente, DetallePedido, Pedido, Sede
 from orders.permissions import IsOrderManager, branch_of, role_of
 
 from .serializers import (
+    CalificacionRepartidorSerializer,
     PedidoDetalleSerializer,
     PedidoOperadorEntradaSerializer,
     PedidoPersonalSerializer,
@@ -30,6 +32,69 @@ class DetallePedidoClienteView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return pedidos_con_detalles().filter(cliente__credencial__usuario=self.request.user)
+
+
+class CalificarRepartidorView(generics.GenericAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = CalificacionRepartidorSerializer
+
+    @transaction.atomic
+    @extend_schema(
+        tags=["Pedidos"],
+        summary="Calificar el servicio de entrega de un pedido",
+        request=CalificacionRepartidorSerializer,
+        responses={201: CalificacionRepartidorSerializer},
+    )
+    def post(self, request, pk):
+        if role_of(request.user) != "customer":
+            return Response(
+                {"detail": "Solo el cliente puede calificar su pedido."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            cliente = Cliente.objects.get(credencial__usuario=request.user)
+            pedido = Pedido.objects.select_for_update().get(
+                pk=pk,
+                cliente=cliente,
+            )
+        except (Cliente.DoesNotExist, Pedido.DoesNotExist):
+            return Response(
+                {"detail": "Pedido no encontrado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if pedido.estado_pedido != Pedido.Estado.ENTREGADO:
+            return Response(
+                {"detail": "Solo puedes calificar un pedido que ya fue entregado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if pedido.repartidor_id is None:
+            return Response(
+                {"detail": "Este pedido no tiene un repartidor asignado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if pedido.calificacion_repartidor is not None:
+            return Response(
+                {"detail": "Este pedido ya tiene una calificación."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pedido.calificacion_repartidor = serializer.validated_data[
+            "calificacion_repartidor"
+        ]
+        pedido.observacion_repartidor = serializer.validated_data.get(
+            "observacion_repartidor", ""
+        )
+        pedido.save(
+            update_fields=[
+                "calificacion_repartidor",
+                "observacion_repartidor",
+            ]
+        )
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class EsOperador(permissions.BasePermission):

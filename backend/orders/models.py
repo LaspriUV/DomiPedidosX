@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -375,12 +376,23 @@ class Pedido(models.Model):
     )
     direccion_entrega = models.CharField(max_length=150)
     notas_cliente = models.TextField(blank=True)
+    calificacion_repartidor = models.PositiveSmallIntegerField(null=True, blank=True)
+    observacion_repartidor = models.CharField(max_length=500, blank=True)
     fecha_hora_pedido = models.DateTimeField(auto_now_add=True)
     tiempo_estimado_entrega = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "pedido"
         ordering = ["-fecha_hora_pedido"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(calificacion_repartidor__isnull=True)
+                    | Q(calificacion_repartidor__gte=1, calificacion_repartidor__lte=5)
+                ),
+                name="pedido_calificacion_repartidor_1_5",
+            )
+        ]
 
 
 class DetallePedido(models.Model):

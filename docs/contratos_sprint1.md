@@ -17,6 +17,8 @@ Prefijo `/api`; los listados devuelven arrays sin paginación.
 | GET `/categories/?sede=1` | Categorías activas de esa sede | Público |
 | GET `/products/?sede=1&categoria=Comida&search=pizza` | Productos activos; filtros combinables | Público |
 | GET `/management/branches/` | Sedes autorizadas | Operador/admin |
+| POST `/orders/{id}/calificar-repartidor/` | `{calificacion_repartidor:1..5, observacion_repartidor?}`; solo una vez, pedido entregado con repartidor asignado | Cliente propietario |
+| GET `/orders/{id}/` | Incluye calificación y observación del repartidor, si existen | Cliente propietario |
 | GET `/management/categories/` | Categorías con estado; admite `?sede=1` | Operador: solo su sede; admin: todas |
 | GET/POST `/management/products/` | Listado con inactivos o creación; GET admite `?sede=1` | Operador de esa sede/admin |
 | GET/PATCH `/management/products/{id}/` | Consulta/edición; `{"activo":false}` desactiva | Operador de esa sede/admin |

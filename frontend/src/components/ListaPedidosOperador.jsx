@@ -107,6 +107,20 @@ export default function ListaPedidosOperador({ user, sedeSeleccionada = '' }) {
               {pedido.notas_cliente && (
                 <p><strong>Notas:</strong> {pedido.notas_cliente}</p>
               )}
+              {pedido.calificacion_repartidor != null && (
+                <p>
+                  <strong>Calificación del repartidor:</strong>{' '}
+                  {'★'.repeat(pedido.calificacion_repartidor)}
+                  {'☆'.repeat(5 - pedido.calificacion_repartidor)}
+                  {' '}({pedido.calificacion_repartidor}/5)
+                </p>
+              )}
+              {pedido.observacion_repartidor && (
+                <p className="operator-courier-observation">
+                  <strong>Observaciones sobre el servicio de entrega:</strong>{' '}
+                  {pedido.observacion_repartidor}
+                </p>
+              )}
             </article>
           ))}
         </div>
