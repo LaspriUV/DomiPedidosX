@@ -1,7 +1,13 @@
+from datetime import datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+
+def dias_atencion_por_defecto():
+    return [2, 3, 4, 5, 6]
 
 
 class Departamento(models.Model):
@@ -90,6 +96,8 @@ class Sede(models.Model):
         Ciudad, db_column="id_ciudad", on_delete=models.PROTECT, related_name="sedes"
     )
     direccion = models.CharField(max_length=100, unique=True)
+    activa = models.BooleanField(default=True)
+    dias_atencion = models.JSONField(default=dias_atencion_por_defecto)
     horario_atencion_apertura = models.TimeField()
     horario_atencion_cierre = models.TimeField()
 
@@ -97,22 +105,38 @@ class Sede(models.Model):
         db_table = "sedes"
 
     def esta_en_horario(self, momento=None) -> bool:
+        if not self.activa:
+            return False
+
         if momento is None:
-            hora_actual = timezone.localtime().time()
-        elif hasattr(momento, "time"):
-            hora_actual = (
-                timezone.localtime(momento).time()
+            fecha_hora = timezone.localtime()
+        elif isinstance(momento, datetime):
+            fecha_hora = (
+                timezone.localtime(momento)
                 if timezone.is_aware(momento)
-                else momento.time()
+                else momento
             )
         else:
-            hora_actual = momento
+            fecha_hora = None
+
+        hora_actual = fecha_hora.time() if fecha_hora else momento
+        dia_semana = fecha_hora.weekday() if fecha_hora else None
 
         apertura = self.horario_atencion_apertura
         cierre = self.horario_atencion_cierre
+        dias = set(self.dias_atencion)
         if apertura <= cierre:
-            return apertura <= hora_actual < cierre
-        return hora_actual >= apertura or hora_actual < cierre
+            return (
+                (dia_semana is None or dia_semana in dias)
+                and apertura <= hora_actual < cierre
+            )
+        return (
+            (dia_semana is None or dia_semana in dias)
+            and hora_actual >= apertura
+        ) or (
+            (dia_semana is None or (dia_semana - 1) % 7 in dias)
+            and hora_actual < cierre
+        )
 
 
 class Categoria(models.Model):

@@ -246,7 +246,7 @@ class MeView(APIView):
 class BranchListView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = SedeSerializer
-    queryset = Sede.objects.all()
+    queryset = Sede.objects.filter(activa=True)
 
 
 class SedeHorarioView(generics.RetrieveUpdateAPIView):

@@ -16,6 +16,9 @@ Prefijo `/api`; los listados devuelven arrays sin paginación.
 | POST `/auth/password-reset/confirm/` | `{uid,token,new_password}` | Público |
 | GET `/categories/?sede=1` | Categorías activas de esa sede | Público |
 | GET `/products/?sede=1&categoria=Comida&search=pizza` | Productos activos; filtros combinables | Público |
+| GET `/branches/` | Sedes activas disponibles para clientes | Público |
+| GET `/branches/{id}/horario/` | Días semanales, horas, estado activo y si está abierta ahora | Público |
+| PATCH `/branches/{id}/horario/` | `{activa,dias_atencion:[0..6],horario_atencion_apertura,horario_atencion_cierre}` | Operador: su sede; admin: todas |
 | GET `/management/branches/` | Sedes autorizadas | Operador/admin |
 | POST `/orders/{id}/calificar-repartidor/` | `{calificacion_repartidor:1..5, observacion_repartidor?}`; solo una vez, pedido entregado con repartidor asignado | Cliente propietario |
 | GET `/orders/{id}/` | Incluye calificación y observación del repartidor, si existen | Cliente propietario |
@@ -25,6 +28,8 @@ Prefijo `/api`; los listados devuelven arrays sin paginación.
 | PATCH `/team-members/{id}/status/` | `{is_active}`; preserva endpoint existente | Solo admin; no puede desactivarse a sí mismo |
 
 `/auth/login` sin barra también está admitido. `branch` es alias de `sede` en filtros. `categoria` en la consulta pública es el **nombre**; en el cuerpo de un producto es el **ID**. Se conservan registro (`/auth/register/`, `/usuarios/`) y recuperación. No hay DELETE de productos.
+
+La disponibilidad configurada es semanal recurrente: lunes=0 hasta domingo=6. Las sedes existentes se inicializan activas, de miércoles a domingo, de 16:00 a 23:00; el administrador y el operador de cada sede pueden cambiar esos valores desde **Horario de atención**. Desactivar una sede la oculta del menú público y bloquea carrito y nuevos pedidos, sin quitarla de la vista de gestión del personal. No se configuran excepciones de fechas festivas.
 
 Ejemplo de creación; sustituir IDs y URL por los reales:
 

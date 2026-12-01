@@ -50,7 +50,7 @@ class Command(BaseCommand):
                     "barrio_sede": "Centro",
                     "ciudad": ciudad,
                     "horario_atencion_apertura": "16:00",
-                    "horario_atencion_cierre": "01:00",
+                    "horario_atencion_cierre": "23:00",
                 },
             )
 

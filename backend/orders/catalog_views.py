@@ -41,9 +41,13 @@ class PublicCategoryListView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = CategorySerializer
     def get_queryset(self):
-        qs = Categoria.objects.filter(activo=True)
+        qs = Categoria.objects.filter(activo=True).filter(
+            Q(sede__isnull=True) | Q(sede__activa=True)
+        )
         branch = branch_param(self.request)
         if branch:
+            if not Sede.objects.filter(pk=branch, activa=True).exists():
+                return qs.none()
             qs = qs.filter(Q(sede_id=branch) | Q(
                 sede__isnull=True, productos__sede__isnull=True,
                 productos__activo=True, productos__inventarios__sede_id=branch,
@@ -60,6 +64,8 @@ class PublicProductListView(generics.ListAPIView):
         qs = public_products()
         branch = branch_param(self.request)
         if branch:
+            if not Sede.objects.filter(pk=branch, activa=True).exists():
+                return qs.none()
             qs = in_branch(qs, branch)
         category = self.request.query_params.get("categoria")
         search = self.request.query_params.get("search", "").strip()

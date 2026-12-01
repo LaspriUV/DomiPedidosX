@@ -19,7 +19,7 @@ class PedidoEntradaTests(APITestCase):
             nombre_ciudad="Cali", departamento=Departamento.objects.create(nombre_departamento="Valle")
         )
         sede = dict(ciudad=ciudad, barrio_sede="Centro", horario_atencion_apertura="00:00",
-                    horario_atencion_cierre="23:59")
+                    horario_atencion_cierre="23:59", dias_atencion=list(range(7)))
         cls.sede = Sede.objects.create(nombre_sede="Centro", direccion="Calle 1", **sede)
         cls.otra_sede = Sede.objects.create(nombre_sede="Norte", direccion="Calle 2", **sede)
         cls.operador = user.objects.create_user("operador", is_staff=True)
