@@ -2,6 +2,9 @@ from django.conf import settings
 from django.db import models
 
 
+CLIENTE_FINAL_CORREO = "cliente-final@domipedidosx.invalid"
+
+
 class RegistroPedido(models.Model):
     class Modalidad(models.TextChoices):
         DOMICILIO = "domicilio", "Domicilio"
@@ -20,6 +23,9 @@ class RegistroPedido(models.Model):
     )
     modalidad = models.CharField(max_length=12, choices=Modalidad.choices)
     metodo_pago = models.CharField(max_length=16, choices=MetodoPago.choices)
+    cliente_final = models.BooleanField(default=False)
+    contacto_nombre = models.CharField(max_length=100, blank=True)
+    contacto_telefono = models.CharField(max_length=20, blank=True)
 
     class Meta:
         db_table = "registro_entrada_pedido"

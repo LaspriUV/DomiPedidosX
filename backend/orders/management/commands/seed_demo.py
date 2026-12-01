@@ -28,8 +28,8 @@ class Command(BaseCommand):
                 "nombre_sede": "DomiPedidos Centro",
                 "barrio_sede": "Centro",
                 "ciudad": ciudad,
-                "horario_atencion_apertura": "08:00",
-                "horario_atencion_cierre": "22:00",
+                "horario_atencion_apertura": "16:00",
+                "horario_atencion_cierre": "01:00",
             },
         )
         seed = [

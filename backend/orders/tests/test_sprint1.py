@@ -18,9 +18,9 @@ class Sprint1Tests(TestCase):
         dep = Departamento.objects.create(nombre_departamento='Prueba')
         city = Ciudad.objects.create(nombre_ciudad='Prueba', departamento=dep)
         cls.branch = Sede.objects.create(nombre_sede='Centro', barrio_sede='Centro', ciudad=city,
-            direccion='Calle 1', horario_atencion_apertura='08:00', horario_atencion_cierre='22:00')
+            direccion='Calle 1', horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
         cls.other = Sede.objects.create(nombre_sede='Norte', barrio_sede='Norte', ciudad=city,
-            direccion='Calle 2', horario_atencion_apertura='08:00', horario_atencion_cierre='22:00')
+            direccion='Calle 2', horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
         cls.category = Categoria.objects.create(nombre='Comida', sede=cls.branch, descripcion='Comidas de Centro')
         cls.inactive_category = Categoria.objects.create(nombre='Retirada', sede=cls.branch, activo=False)
         cls.other_category = Categoria.objects.create(nombre='Comida', sede=cls.other, descripcion='Comidas de Norte')

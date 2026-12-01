@@ -36,7 +36,7 @@
 .operator-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .operator-inputs label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; font-weight: 600; }
 .operator-wide { grid-column: 1 / -1; }
-.operator-order :is(input, select) {
+.operator-order :is(input, select, textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -48,6 +48,7 @@
   color: #14263d;
   font: inherit;
 }
+.operator-order textarea { min-height: 5rem; resize: vertical; }
 .operator-order :is(button, select, input):focus-visible { outline: 3px solid #286a92; outline-offset: 2px; }
 .operator-order button:disabled { opacity: .55; cursor: default; }
 .operator-products, .operator-lines { padding: 0; margin: .5rem 0 0; list-style: none; }

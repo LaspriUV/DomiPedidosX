@@ -1,18 +1,21 @@
 import math
 
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework import permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Notificacion, Pedido, Repartidor
-from .permissions import IsOrderManager, branch_of, role_of
+from order_entry.models import RegistroPedido
+from order_entry.serializers import PedidoPersonalSerializer
+
+from .models import DetallePedido, Notificacion, Pedido, Repartidor
+from .permissions import IsCourier, IsOrderManager, branch_of, role_of
 
 ESTADOS_ACTIVOS = {
     Pedido.Estado.PENDIENTE,
     Pedido.Estado.PREPARANDO,
-    Pedido.Estado.LISTO,
     Pedido.Estado.EN_CAMINO,
 }
 
@@ -51,6 +54,17 @@ class NotificacionSerializer(serializers.ModelSerializer):
             "leida",
             "creada_en",
         ]
+
+
+class CourierPedidoSerializer(PedidoPersonalSerializer):
+    asignado_a_mi = serializers.SerializerMethodField()
+
+    class Meta(PedidoPersonalSerializer.Meta):
+        fields = [*PedidoPersonalSerializer.Meta.fields, "asignado_a_mi"]
+
+    def get_asignado_a_mi(self, pedido):
+        repartidor = self.context["repartidor"]
+        return pedido.repartidor_id == repartidor.id_repartidor
 
 
 def _distancia_km(lat1, lon1, lat2, lon2):
@@ -245,3 +259,120 @@ class NotificationReadView(APIView):
         notificacion.leida = True
         notificacion.save(update_fields=["leida"])
         return Response(NotificacionSerializer(notificacion).data)
+
+
+class CourierOrdersView(APIView):
+    permission_classes = [IsCourier]
+
+    def get(self, request):
+        sede_id = branch_of(request.user)
+        if sede_id is None:
+            return Response(
+                {"detail": "El repartidor no tiene una sede asignada."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        repartidor = Repartidor.objects.filter(
+            usuario=request.user,
+            sede_id=sede_id,
+        ).first()
+        if repartidor is None:
+            return Response(
+                {"detail": "Tu cuenta no tiene un perfil de repartidor en esta sede."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        pedidos = (
+            Pedido.objects.filter(
+                sede_id=sede_id,
+                estado_pedido=Pedido.Estado.EN_CAMINO,
+            )
+            .filter(
+                Q(repartidor__isnull=True) | Q(repartidor=repartidor),
+                Q(registro_entrada__isnull=True)
+                | ~Q(registro_entrada__modalidad=RegistroPedido.Modalidad.MOSTRADOR),
+            )
+            .select_related("cliente", "sede", "registro_entrada")
+            .prefetch_related(
+                Prefetch(
+                    "detalles",
+                    queryset=DetallePedido.objects.select_related("producto").order_by("pk"),
+                )
+            )
+            .order_by("fecha_hora_pedido", "id_pedido")
+        )
+        serializer = CourierPedidoSerializer(
+            pedidos,
+            many=True,
+            context={"repartidor": repartidor},
+        )
+        return Response(serializer.data)
+
+
+class AcceptCourierOrderView(APIView):
+    permission_classes = [IsCourier]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        sede_id = branch_of(request.user)
+        if sede_id is None:
+            return Response(
+                {"detail": "El repartidor no tiene una sede asignada."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        repartidor = Repartidor.objects.filter(
+            usuario=request.user,
+            sede_id=sede_id,
+        ).first()
+        if repartidor is None:
+            return Response(
+                {"detail": "Tu cuenta no tiene un perfil de repartidor en esta sede."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        pedido = (
+            Pedido.objects.select_for_update()
+            .filter(pk=pk, sede_id=sede_id)
+            .first()
+        )
+        if pedido is None:
+            return Response(
+                {"detail": "Pedido no encontrado en tu sede."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if pedido.estado_pedido != Pedido.Estado.EN_CAMINO:
+            return Response(
+                {"detail": "Solo puedes aceptar pedidos en estado En Camino."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        registro = getattr(pedido, "registro_entrada", None)
+        if registro and registro.modalidad == RegistroPedido.Modalidad.MOSTRADOR:
+            return Response(
+                {"detail": "Los pedidos para recoger en sede no requieren repartidor."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if pedido.repartidor_id is not None:
+            if pedido.repartidor_id == repartidor.id_repartidor:
+                return Response(
+                    {
+                        "id_pedido": pedido.id_pedido,
+                        "estado_pedido": pedido.estado_pedido,
+                        "asignado_a_mi": True,
+                    }
+                )
+            return Response(
+                {"detail": "Este pedido ya fue aceptado por otro repartidor."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        pedido.repartidor = repartidor
+        pedido.save(update_fields=["repartidor"])
+        return Response(
+            {
+                "id_pedido": pedido.id_pedido,
+                "estado_pedido": pedido.estado_pedido,
+                "asignado_a_mi": True,
+            },
+            status=status.HTTP_200_OK,
+        )

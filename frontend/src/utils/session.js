@@ -5,5 +5,5 @@ export function homeFor(user) {
   return '/personal'
 }
 export function roleLabel(role) {
-  return { admin: 'Administración', operator: 'Operación de sede', customer: 'Cliente', kitchen: 'Cocina', courier: 'Reparto' }[role] || 'Cuenta sin asignación'
+  return { admin: 'Administración', operator: 'Operación de sede', customer: 'Cliente', kitchen: 'Cocina', courier: 'Repartidor' }[role] || 'Cuenta sin asignación'
 }

@@ -43,6 +43,8 @@ from .inventory_views import (
 )
 from .delivery_views import (
     AssignDeliveryView,
+    AcceptCourierOrderView,
+    CourierOrdersView,
     NotificationListView,
     NotificationReadView,
 )
@@ -79,6 +81,8 @@ urlpatterns = [
     path("orders/<int:pk>/", DetallePedidoClienteView.as_view(), name="customer-order-detail"),
     path("management/orders/", PedidoOperadorView.as_view(), name="operator-order-create"),
     path("pedidos/cocina/", KitchenOrderQueueView.as_view(), name="kitchen-order-queue"),
+    path("repartidor/pedidos/", CourierOrdersView.as_view(), name="courier-orders"),
+    path("repartidor/pedidos/<int:pk>/aceptar/", AcceptCourierOrderView.as_view(), name="courier-order-accept"),
     path("pedidos/<int:pk>/estado/", OrderStatusUpdateView.as_view(), name="order-status-update"),
     path("pedidos/<int:pk>/asignar/", AssignDeliveryView.as_view(), name="order-assign-delivery"),
     path("notificaciones/", NotificationListView.as_view(), name="notifications-list"),

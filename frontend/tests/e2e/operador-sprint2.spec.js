@@ -12,7 +12,7 @@ test('HU-C11 y HU-H2: el operador crea a domicilio desde su panel móvil', async
   const operador = await (await perfil).json()
   await page.getByRole('button', { name: 'Panel operador' }).click()
   await page.getByRole('button', { name: 'Crear pedido', exact: true }).click()
-  const clientes = page.getByLabel('Cliente registrado')
+  const clientes = page.getByLabel('Cliente')
   await clientes.selectOption({ label: 'Cliente Prueba · cliente@example.org' })
   await page.getByLabel('Tipo de entrega').selectOption('domicilio')
   await expect(page.getByLabel('Dirección de entrega')).toHaveValue('Calle de prueba 12')

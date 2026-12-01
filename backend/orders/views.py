@@ -28,6 +28,7 @@ from .models import (
     Carrito,
     ItemCarrito,
 )
+from order_entry.models import CLIENTE_FINAL_CORREO
 from .permissions import role_of, branch_of, IsAdministrator, IsOrderManager
 from .serializers import (
     RegisterSerializer,
@@ -249,8 +250,13 @@ class BranchListView(generics.ListAPIView):
 
 
 class SedeHorarioView(generics.RetrieveUpdateAPIView):
-    queryset = Sede.objects.all()
     serializer_class = SedeHorarioSerializer
+
+    def get_queryset(self):
+        queryset = Sede.objects.all()
+        if role_of(self.request.user) == "operator":
+            return queryset.filter(pk=branch_of(self.request.user))
+        return queryset
 
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
@@ -297,7 +303,7 @@ class CustomerOrderCancelView(APIView):
     """
 
     permission_classes = [permissions.IsAuthenticated]
-    NON_CANCELLABLE_STATES = {"Preparando", "Listo", "En Camino", "Entregado"}
+    NON_CANCELLABLE_STATES = {"Preparando", "En Camino", "Entregado"}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -467,6 +473,12 @@ class CartItemDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        if carrito.sede_id and not carrito.sede.esta_en_horario():
+            return Response(
+                {"detail": "La sede está fuera de su horario de atención y no acepta pedidos."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serializer = CarritoUpdateItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         nueva_cantidad = serializer.validated_data["cantidad"]
@@ -539,7 +551,9 @@ class CustomerListView(APIView):
     permission_classes = [IsOrderManager]
 
     def get(self, request):
-        clientes = Cliente.objects.select_related("credencial__usuario").all()
+        clientes = Cliente.objects.exclude(
+            correo_cliente=CLIENTE_FINAL_CORREO
+        ).select_related("credencial__usuario")
         data = [
             {
                 "id": c.id_cliente,

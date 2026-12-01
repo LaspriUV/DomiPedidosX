@@ -1,0 +1,81 @@
+.operator-hours {
+  color: #172a42;
+}
+
+.operator-hours-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.operator-hours-heading h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.operator-hours-heading p,
+.operator-hours-help {
+  color: #627084;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.operator-hours-form {
+  max-width: 720px;
+  display: grid;
+  gap: 16px;
+  border: 1px solid #dce2ea;
+  border-radius: 12px;
+  background: #fff;
+  padding: 20px;
+}
+
+.operator-hours-form label {
+  display: grid;
+  gap: 6px;
+  color: #172a42;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.operator-hours-form :is(input, select) {
+  min-height: 42px;
+  border: 1px solid #b7c3ce;
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: #172a42;
+  font: inherit;
+}
+
+.operator-hours-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.operator-hours-help {
+  margin: 0;
+}
+
+.operator-hours-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .operator-hours-heading {
+    flex-direction: column;
+  }
+
+  .operator-hours-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operator-hours-actions {
+    flex-direction: column-reverse;
+  }
+}

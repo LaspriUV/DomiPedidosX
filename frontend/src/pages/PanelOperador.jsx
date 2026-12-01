@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import HorarioAtencion from '../components/HorarioAtencion.jsx'
+import PedidosActivosOperador from '../components/PedidosActivosOperador.jsx'
+import ListaPedidosOperador from '../components/ListaPedidosOperador.jsx'
 
 export default function PanelOperador({
+  user,
   onOpenMenu,
   onNewOrder,
   onOpenInventory,
@@ -15,6 +19,10 @@ export default function PanelOperador({
   const [busy, setBusy] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [localError, setLocalError] = useState('')
+  const [alertasStock, setAlertasStock] = useState([])
+  const [errorAlertasStock, setErrorAlertasStock] = useState('')
+  const [cargandoAlertasStock, setCargandoAlertasStock] = useState(true)
+  const [revisionAlertasStock, setRevisionAlertasStock] = useState(0)
 
   const reportError = msg => {
     setLocalError(msg)
@@ -24,6 +32,34 @@ export default function PanelOperador({
   useEffect(() => {
     cargarCategorias()
   }, [])
+
+  useEffect(() => {
+    let vigente = true
+    async function cargarAlertasStock() {
+      try {
+        const data = await api('/management/inventory/alerts/')
+        if (!Array.isArray(data)) {
+          throw new Error('El servidor devolvió una lista de alertas inválida.')
+        }
+        if (vigente) {
+          setAlertasStock(data)
+          setErrorAlertasStock('')
+        }
+      } catch (err) {
+        if (vigente) setErrorAlertasStock(err.message)
+      } finally {
+        if (vigente) setCargandoAlertasStock(false)
+      }
+    }
+
+    setCargandoAlertasStock(true)
+    cargarAlertasStock()
+    const interval = window.setInterval(cargarAlertasStock, 30000)
+    return () => {
+      vigente = false
+      window.clearInterval(interval)
+    }
+  }, [revisionAlertasStock])
 
   async function cargarCategorias() {
     setLocalError('')
@@ -119,17 +155,49 @@ export default function PanelOperador({
         </div>
       </header>
 
-      <nav style={{ borderBottom: '1px solid #ccc', marginBottom: '2rem' }}>
+      <nav className="operator-tabs" aria-label="Secciones del operador">
         <button
-          style={{
-            padding: '0.5rem 1rem',
-            borderBottom: activeTab === 'categorias' ? '2px solid black' : 'none',
-            background: 'none',
-            fontWeight: 'bold',
-          }}
+          className="operator-tab"
+          aria-pressed={activeTab === 'categorias'}
           onClick={() => setActiveTab('categorias')}
         >
           Gestión de Categorías
+        </button>
+        <button
+          className="operator-tab"
+          aria-pressed={activeTab === 'pedidos'}
+          onClick={() => setActiveTab('pedidos')}
+        >
+          Pedidos activos
+        </button>
+        <button
+          className="operator-tab"
+          aria-pressed={activeTab === 'lista-pedidos'}
+          onClick={() => setActiveTab('lista-pedidos')}
+        >
+          Lista de pedidos
+        </button>
+        <button
+          className="operator-tab operator-notifications-tab"
+          aria-pressed={activeTab === 'notificaciones'}
+          onClick={() => setActiveTab('notificaciones')}
+        >
+          Notificaciones
+          {alertasStock.length > 0 && (
+            <span
+              className="operator-notification-count"
+              aria-label={`${alertasStock.length} ${alertasStock.length === 1 ? 'alerta' : 'alertas'} de stock`}
+            >
+              {alertasStock.length}
+            </span>
+          )}
+        </button>
+        <button
+          className="operator-tab"
+          aria-pressed={activeTab === 'horario'}
+          onClick={() => setActiveTab('horario')}
+        >
+          Horario de atención
         </button>
       </nav>
 
@@ -211,6 +279,51 @@ export default function PanelOperador({
               )}
             </tbody>
           </table>
+        </section>
+      )}
+      {activeTab === 'pedidos' && <PedidosActivosOperador />}
+      {activeTab === 'lista-pedidos' && <ListaPedidosOperador />}
+      {activeTab === 'horario' && <HorarioAtencion user={user} />}
+      {activeTab === 'notificaciones' && (
+        <section className="operator-orders" aria-labelledby="operator-notifications-title">
+          <div className="operator-orders-heading">
+            <div>
+              <h2 id="operator-notifications-title">Notificaciones</h2>
+              <p>Alertas de productos activos en el mínimo de inventario o por debajo de él.</p>
+            </div>
+            <button
+              className="ops-button ops-button-secondary"
+              type="button"
+              onClick={() => setRevisionAlertasStock(value => value + 1)}
+              disabled={cargandoAlertasStock}
+            >
+              {cargandoAlertasStock ? 'Actualizando…' : 'Actualizar alertas'}
+            </button>
+          </div>
+          {errorAlertasStock && <p className="ops-alert ops-alert-error" role="alert">{errorAlertasStock}</p>}
+          {cargandoAlertasStock && alertasStock.length === 0 ? (
+            <p className="courier-empty">Consultando inventario…</p>
+          ) : alertasStock.length === 0 ? (
+            <p className="courier-empty">No hay productos en el mínimo de stock.</p>
+          ) : (
+            <div className="operator-orders-list">
+              {alertasStock.map(alerta => (
+                <article className="operator-order-card operator-stock-alert" key={alerta.id_inventario}>
+                  <div className="courier-order-top">
+                    <h3>{alerta.nombre_producto}</h3>
+                    <span className={`ops-status ${alerta.nivel === 'agotado' ? 'operator-stock-empty' : 'operator-stock-low'}`}>
+                      {alerta.nivel === 'agotado' ? 'Agotado' : 'Stock bajo'}
+                    </span>
+                  </div>
+                  <p>
+                    Quedan <strong>{alerta.cantidad_disponible}</strong> unidades; el mínimo configurado es{' '}
+                    <strong>{alerta.stock_minimo}</strong>.
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+          <p className="operator-notifications-refresh-note">Las alertas se revisan automáticamente cada 30 segundos.</p>
         </section>
       )}
     </div>

@@ -22,7 +22,7 @@ class KitchenOrderQueueView(APIView):
     queue_columns = {
         "recibidos": "Pendiente",
         "en_preparacion": "Preparando",
-        "listos": "Listo",
+        "en_camino": "En Camino",
     }
 
     @extend_schema(

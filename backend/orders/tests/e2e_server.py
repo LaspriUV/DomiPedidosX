@@ -1,9 +1,10 @@
 """Servidor Playwright sobre una base PostgreSQL exclusiva de esta ejecución."""
 import json
 import os
-from pathlib import Path
-import sys
 import re
+import sys
+from datetime import time
+from pathlib import Path
 
 backend = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend))
@@ -35,6 +36,9 @@ def serve():
     call_command('seed_demo', verbosity=0)
     User = get_user_model()
     branch = Sede.objects.first()
+    branch.horario_atencion_apertura = time(0, 0)
+    branch.horario_atencion_cierre = time(23, 59)
+    branch.save(update_fields=['horario_atencion_apertura', 'horario_atencion_cierre'])
     operator = User.objects.create_user('operador', 'operador@example.org', 'ClavePrueba-489!', is_staff=True)
     PerfilPersonal.objects.create(usuario=operator, rol='operator', sede=branch)
     for index, email in enumerate(['cliente@example.org', 'reset@example.org']):

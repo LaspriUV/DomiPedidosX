@@ -138,8 +138,7 @@ class KitchenOrderQueueTests(TestCase):
     def test_kitchen_orders_are_grouped_by_status(self):
         received = self.create_order("Pendiente", with_item=True)
         preparing = self.create_order("Preparando")
-        ready = self.create_order("Listo")
-        self.create_order("En Camino")
+        en_camino = self.create_order("En Camino")
         self.create_order("Cancelado")
 
         self.api.force_authenticate(self.kitchen_user)
@@ -157,8 +156,8 @@ class KitchenOrderQueueTests(TestCase):
             [preparing.id_pedido],
         )
         self.assertEqual(
-            [order["id_pedido"] for order in columns["listos"]],
-            [ready.id_pedido],
+            [order["id_pedido"] for order in columns["en_camino"]],
+            [en_camino.id_pedido],
         )
         self.assertEqual(
             columns["recibidos"][0]["detalles"][0]["nombre_producto"],

@@ -13,6 +13,8 @@ import PanelOperador from './pages/PanelOperador.jsx'
 import PedidoOperador from './pages/PedidoOperador.jsx'
 import PedidosCliente from './pages/PedidosCliente.jsx'
 import MiCuenta from './pages/MiCuenta.jsx'
+import TableroCocina from './pages/TableroCocina.jsx'
+import PedidosRepartidor from './pages/PedidosRepartidor.jsx'
 import { homeFor } from './utils/session.js'
 import './sprint1.css'
 
@@ -192,6 +194,10 @@ export default function App() {
           notice={sessionNotice}
         />
       )
+  } else if (user.role === 'kitchen') {
+    content = <TableroCocina user={user} onLogout={logout} />
+  } else if (user.role === 'courier') {
+    content = <PedidosRepartidor user={user} onLogout={logout} />
   } else if (user.role !== 'customer' && !user.can_manage_menu) {
     content = <InicioPersonal user={user} onLogout={logout} />
   } else if (customerOrders) {
@@ -230,6 +236,7 @@ export default function App() {
   } else if (user.can_manage_menu && path === '/panel-operador') {
     content = (
       <PanelOperador
+        user={user}
         onNewOrder={user.role === 'operator' ? () => navigate('/panel-operador/nuevo-pedido') : undefined}
         onOpenMenu={() => navigate('/gestion-menu')}
         onOpenInventory={() => navigate('/gestion-inventario')}

@@ -125,6 +125,11 @@ class IsAdministrator(BasePermission):
     def has_permission(self, request, view):
         return role_of(request.user) == "admin"
 
-class IsKitchenOrDeliveryStaff(BasePermission):
+class IsOrderStatusUpdater(BasePermission):
     def has_permission(self, request, view):
-        return role_of(request.user) in {"kitchen", "courier"}
+        return role_of(request.user) in {"operator", "kitchen", "courier"}
+
+
+class IsCourier(BasePermission):
+    def has_permission(self, request, view):
+        return role_of(request.user) == "courier"

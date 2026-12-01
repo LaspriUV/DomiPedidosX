@@ -38,16 +38,16 @@ class Sprint2WilliamTests(APITestCase):
             barrio_sede="Granada",
             ciudad=self.ciudad,
             direccion="Av 9 # 10-20",
-            horario_atencion_apertura=time(8, 0),
-            horario_atencion_cierre=time(22, 0),
+            horario_atencion_apertura=time(0, 0),
+            horario_atencion_cierre=time(23, 59),
         )
         self.sede_sur = Sede.objects.create(
             nombre_sede="Sede Sur",
             barrio_sede="Ciudad Jardín",
             ciudad=self.ciudad,
             direccion="Cra 100 # 15-30",
-            horario_atencion_apertura=time(8, 0),
-            horario_atencion_cierre=time(22, 0),
+            horario_atencion_apertura=time(0, 0),
+            horario_atencion_cierre=time(23, 59),
         )
 
         self.cat_norte = Categoria.objects.create(
@@ -211,12 +211,31 @@ class Sprint2WilliamTests(APITestCase):
         self.assertEqual(resp2.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_alertas_inventario_corresponden_a_su_sede(self):
+        producto_inactivo = Producto.objects.create(
+            codigo_de_barras="INACT-001",
+            nombre_producto="Producto fuera de inventario",
+            tipo_de_producto="Pizzas",
+            precio_compra=Decimal("1000.00"),
+            precio_venta=Decimal("2000.00"),
+            categoria=self.cat_norte,
+            sede=self.sede_norte,
+            imagen_url="https://example.com/inactivo.jpg",
+            tiempo_preparacion=5,
+        )
+        Inventario.objects.create(
+            producto=producto_inactivo,
+            sede=self.sede_norte,
+            cantidad_disponible=0,
+            stock_minimo=5,
+            activo=False,
+        )
         self.client.force_authenticate(user=self.operador_norte)
         resp = self.client.get("/api/management/inventory/alerts/")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         niveles = {item["producto_id"]: item["nivel"] for item in resp.data}
         self.assertEqual(niveles[self.gaseosa.pk], "agotado")
         self.assertEqual(niveles[self.pizza.pk], "stock_bajo")
+        self.assertNotIn(producto_inactivo.pk, niveles)
         self.assertNotIn(self.jugo_sur.pk, niveles)
 
         # Operador sur no ve alertas porque su stock (4) > stock_minimo (2)
@@ -341,7 +360,7 @@ class Sprint2WilliamTests(APITestCase):
         self.assertEqual(pedido.estado_pedido, "Cancelado")
 
     def test_restringe_cancelacion_cuando_esta_en_preparacion_o_posterior(self):
-        for estado in ["Preparando", "Listo", "En Camino", "Entregado"]:
+        for estado in ["Preparando", "En Camino", "Entregado"]:
             pedido = Pedido.objects.create(
                 cliente=self.cliente,
                 sede=self.sede_norte,
@@ -354,3 +373,70 @@ class Sprint2WilliamTests(APITestCase):
             self.assertIn("error", resp.data)
             pedido.refresh_from_db()
             self.assertEqual(pedido.estado_pedido, estado)
+
+    def test_horario_nocturno_configurable_y_limitado_a_sede_del_operador(self):
+        self.client.force_authenticate(user=self.operador_norte)
+        horario = self.client.patch(
+            f"/api/branches/{self.sede_norte.pk}/horario/",
+            {
+                "horario_atencion_apertura": "16:00",
+                "horario_atencion_cierre": "01:00",
+            },
+            format="json",
+        )
+        self.assertEqual(horario.status_code, status.HTTP_200_OK)
+        self.assertEqual(horario.data["horario_atencion_apertura"], "16:00:00")
+        self.assertEqual(horario.data["horario_atencion_cierre"], "01:00:00")
+
+        otra_sede = self.client.patch(
+            f"/api/branches/{self.sede_sur.pk}/horario/",
+            {
+                "horario_atencion_apertura": "16:00",
+                "horario_atencion_cierre": "01:00",
+            },
+            format="json",
+        )
+        self.assertEqual(otra_sede.status_code, status.HTTP_404_NOT_FOUND)
+
+        self.client.force_authenticate(user=self.admin)
+        horario_ambiguo = self.client.patch(
+            f"/api/branches/{self.sede_norte.pk}/horario/",
+            {
+                "horario_atencion_apertura": "16:00",
+                "horario_atencion_cierre": "16:00",
+            },
+            format="json",
+        )
+        self.assertEqual(horario_ambiguo.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_horario_que_cruza_medianoche_y_bloqueo_de_pedidos_fuera_de_horario(self):
+        self.sede_norte.horario_atencion_apertura = time(16, 0)
+        self.sede_norte.horario_atencion_cierre = time(1, 0)
+        self.sede_norte.save()
+        self.assertTrue(self.sede_norte.esta_en_horario(time(20, 0)))
+        self.assertTrue(self.sede_norte.esta_en_horario(time(0, 30)))
+        self.assertFalse(self.sede_norte.esta_en_horario(time(1, 0)))
+        self.assertFalse(self.sede_norte.esta_en_horario(time(15, 59)))
+
+        self.sede_norte.horario_atencion_apertura = time(12, 0)
+        self.sede_norte.horario_atencion_cierre = time(12, 0)
+        self.sede_norte.save()
+        self.client.force_authenticate(user=self.cliente_user)
+
+        carrito = self.client.post(
+            "/api/cart/items/",
+            {"producto_id": self.pizza.pk, "cantidad": 1},
+            format="json",
+        )
+        self.assertEqual(carrito.status_code, status.HTTP_400_BAD_REQUEST)
+
+        pedido = self.client.post(
+            "/api/orders/",
+            {
+                "sede": self.sede_norte.pk,
+                "direccion_entrega": "Calle 10 # 20-30",
+                "items": [{"producto_id": self.pizza.pk, "cantidad": 1}],
+            },
+            format="json",
+        )
+        self.assertEqual(pedido.status_code, status.HTTP_400_BAD_REQUEST)

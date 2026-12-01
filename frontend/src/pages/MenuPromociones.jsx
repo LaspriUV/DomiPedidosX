@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ImagenProducto from '../components/ImagenProducto.jsx'
 import CarritoCliente from '../components/CarritoCliente.jsx'
+import useHorarioSede from '../hooks/useHorarioSede.js'
 import { guardarCarrito, leerCarrito } from '../utils/carrito.js'
+import { textoHorario } from '../utils/horario.js'
 import { money } from '../utils/productos.js'
 import '../pedidos-cliente.css'
 
@@ -14,6 +16,18 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const cartHeading = useRef(null)
+  const { horario, error: horarioError, cargando: cargandoHorario } = useHorarioSede(customer ? branch : null)
+  const pedidoHabilitado = !customer || horario?.esta_abierta === true
+  const textoServicio = horario ? `Horario de servicio: ${textoHorario(horario)}` : ''
+  const mensajeHorario = horarioError
+    ? 'No se pudo consultar el horario de la sede; los pedidos están deshabilitados.'
+    : cargandoHorario
+      ? 'Consultando el horario de atención…'
+      : horario?.esta_abierta
+        ? `Pedidos habilitados. ${textoServicio}`
+        : horario
+          ? `La sede está fuera de horario. ${textoServicio}`
+          : 'Selecciona una sede para consultar el horario de atención.'
 
   useEffect(() => { guardarCarrito(cartKey, cart) }, [cartKey, cart])
   useEffect(() => {
@@ -26,7 +40,7 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
   }, [catalogReady, products, cart])
 
   function changeQuantity(product, cantidad) {
-    if (busy) return
+    if (busy || !pedidoHabilitado) return
     setCart(current => {
       const next = { ...current }
       if (cantidad <= 0) delete next[product.id]
@@ -67,6 +81,12 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
       <div className="menu-heading"><div><h1>¿Qué se te antoja hoy?</h1><p>Recién hecha, a tu gusto y hasta tu puerta.</p></div><span className="menu-user">Hola, cliente · ¿Necesitas ayuda?</span></div>
       <div className="menu-delivery"><strong>{customer ? 'Entregar en casa' : 'Vista previa del menú'}</strong><span>{customer && user.direccion_residencia}</span><b>{branchName || 'Selecciona una sede'}</b></div>
       {error && <p className="error-message" role="alert">{error}</p>}
+      {customer && (
+        <p className={horarioError || (horario && !horario.esta_abierta) ? 'service-hours-closed' : 'service-hours-status'}
+          role={horarioError ? 'alert' : 'status'}>
+          {mensajeHorario}
+        </p>
+      )}
       <div className={customer ? 'menu-content-grid' : 'menu-preview-grid'}>
         <div>
           <div className="menu-promo-hero"><div><span>RECIÉN HECHA. CERCA DE TI.</span><h2>Una buena pizza cambia tu día.</h2><p>Masa artesanal y tus ingredientes favoritos.</p></div><div className="menu-pizza-art">🍕</div></div>
@@ -82,7 +102,7 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
               <div className="menu-product-image"><ImagenProducto src={product.image} name={product.name} /></div>
               <div>
                 <h3>{product.name}</h3><p>{product.description}</p><strong>{money(product.price)}</strong>
-                {customer && <button aria-label={`Agregar ${product.name}`} disabled={!catalogReady || busy || quantity >= 20} onClick={() => changeQuantity(product, quantity + 1)}>＋</button>}
+                {customer && <button aria-label={`Agregar ${product.name}`} disabled={!catalogReady || !pedidoHabilitado || busy || quantity >= 20} onClick={() => changeQuantity(product, quantity + 1)}>＋</button>}
               </div>
             </article>
           })}</div>
@@ -90,6 +110,7 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
         {customer && <CarritoCliente
           headingRef={cartHeading} user={user} branch={branch} products={products} cart={cart}
           catalogReady={catalogReady} notice={notice} busy={busy} onBusy={setBusy} navigate={navigate}
+          orderingAllowed={pedidoHabilitado} scheduleMessage={mensajeHorario}
           onQuantity={changeQuantity} onClear={clearCart}
           onNote={(id, nota) => setCart(current => ({ ...current, [id]: { ...current[id], nota } }))}
         />}

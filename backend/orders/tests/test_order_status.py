@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from order_entry.models import RegistroPedido
 from orders.models import (
     Ciudad,
     Cliente,
@@ -14,6 +15,7 @@ from orders.models import (
     Pedido,
     PerfilPersonal,
     PerfilTrabajador,
+    Repartidor,
     Sede,
 )
 from orders.signals import pedido_estado_cambiado
@@ -135,7 +137,7 @@ class OrderStatusTransitionTests(APITestCase):
         pk = self.pedido.pk if pedido_id is None else pedido_id
         return reverse("order-status-update", kwargs={"pk": pk})
 
-    def test_kitchen_transitions_pendiente_to_preparando_and_listo(self):
+    def test_kitchen_transitions_pendiente_to_preparando_and_en_camino(self):
         self.client.force_authenticate(user=self.kitchen_user)
 
         # 1. Pendiente -> Preparando
@@ -150,19 +152,19 @@ class OrderStatusTransitionTests(APITestCase):
         self.assertIn(Pedido.Estado.PENDIENTE, res_prep.data["timestamps_por_etapa"])
         self.assertIn(Pedido.Estado.PREPARANDO, res_prep.data["timestamps_por_etapa"])
 
-        # 2. Preparando -> Listo
-        res_listo = self.client.patch(
+        # 2. Preparando -> En Camino
+        res_camino = self.client.patch(
             self._url(),
-            {"estado": Pedido.Estado.LISTO},
+            {"estado": Pedido.Estado.EN_CAMINO},
             format="json",
         )
-        self.assertEqual(res_listo.status_code, status.HTTP_200_OK)
-        self.assertEqual(res_listo.data["estado_anterior"], Pedido.Estado.PREPARANDO)
-        self.assertEqual(res_listo.data["estado_actual"], Pedido.Estado.LISTO)
-        self.assertEqual(len(res_listo.data["historial"]), 2)
+        self.assertEqual(res_camino.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_camino.data["estado_anterior"], Pedido.Estado.PREPARANDO)
+        self.assertEqual(res_camino.data["estado_actual"], Pedido.Estado.EN_CAMINO)
+        self.assertEqual(len(res_camino.data["historial"]), 2)
 
         self.pedido.refresh_from_db()
-        self.assertEqual(self.pedido.estado_pedido, Pedido.Estado.LISTO)
+        self.assertEqual(self.pedido.estado_pedido, Pedido.Estado.EN_CAMINO)
 
         historial = list(
             HistorialEstadoPedido.objects.filter(pedido=self.pedido).order_by("id")
@@ -170,26 +172,28 @@ class OrderStatusTransitionTests(APITestCase):
         self.assertEqual(len(historial), 2)
         self.assertEqual(historial[0].rol_usuario, "kitchen")
         self.assertEqual(historial[0].usuario_id, self.kitchen_user.id)
-        self.assertEqual(historial[1].estado_nuevo, Pedido.Estado.LISTO)
+        self.assertEqual(historial[1].estado_nuevo, Pedido.Estado.EN_CAMINO)
         self.assertLessEqual(historial[0].fecha_hora, historial[1].fecha_hora)
 
-    def test_courier_transitions_listo_to_en_camino_and_entregado(self):
-        self.pedido.estado_pedido = Pedido.Estado.LISTO
-        self.pedido.save(update_fields=["estado_pedido"])
+    def test_assigned_courier_transitions_en_camino_to_entregado(self):
+        repartidor = Repartidor.objects.create(
+            cedula_repartidor="9000001",
+            nombre_repartidor="Repartidor",
+            apellido_repartidor="Prueba",
+            telefono_repartidor="3009000001",
+            tipo_vehiculo="Moto",
+            placa_vehiculo="ABC123",
+            estado_operativo=Repartidor.EstadoOperativo.DISPONIBLE,
+            sede=self.sede_norte,
+            usuario=self.courier_user,
+        )
+        self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
+        self.pedido.repartidor = repartidor
+        self.pedido.save(update_fields=["estado_pedido", "repartidor"])
 
         self.client.force_authenticate(user=self.courier_user)
 
-        # 1. Listo -> En camino
-        res_camino = self.client.patch(
-            self._url(),
-            {"estado": Pedido.Estado.EN_CAMINO},
-            format="json",
-        )
-        self.assertEqual(res_camino.status_code, status.HTTP_200_OK)
-        self.assertEqual(res_camino.data["estado_anterior"], Pedido.Estado.LISTO)
-        self.assertEqual(res_camino.data["estado_actual"], Pedido.Estado.EN_CAMINO)
-
-        # 2. En camino -> Entregado
+        # En Camino -> Entregado
         res_entregado = self.client.patch(
             self._url(),
             {"estado": Pedido.Estado.ENTREGADO},
@@ -210,6 +214,54 @@ class OrderStatusTransitionTests(APITestCase):
         self.assertIsNotNone(ultimo_historial)
         self.assertEqual(ultimo_historial.rol_usuario, "courier")
         self.assertEqual(ultimo_historial.usuario_id, self.courier_user.id)
+
+    def test_courier_cannot_deliver_without_accepting_order(self):
+        self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
+        self.pedido.save(update_fields=["estado_pedido"])
+        self.client.force_authenticate(user=self.courier_user)
+
+        response = self.client.patch(
+            self._url(),
+            {"estado": Pedido.Estado.ENTREGADO},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("aceptar", response.data["detail"])
+
+    def test_operator_can_confirm_only_counter_pickup(self):
+        self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
+        self.pedido.save(update_fields=["estado_pedido"])
+        RegistroPedido.objects.create(
+            pedido=self.pedido,
+            modalidad=RegistroPedido.Modalidad.MOSTRADOR,
+            metodo_pago=RegistroPedido.MetodoPago.EFECTIVO,
+        )
+        self.client.force_authenticate(user=self.operator_user)
+
+        response = self.client.patch(
+            self._url(),
+            {"estado": Pedido.Estado.ENTREGADO},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data["estado_actual"], Pedido.Estado.ENTREGADO)
+        self.assertEqual(
+            HistorialEstadoPedido.objects.get(pedido=self.pedido).rol_usuario,
+            "operator",
+        )
+
+        self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
+        self.pedido.save(update_fields=["estado_pedido"])
+        RegistroPedido.objects.filter(pedido=self.pedido).update(
+            modalidad=RegistroPedido.Modalidad.DOMICILIO
+        )
+        denied = self.client.patch(
+            self._url(),
+            {"estado": Pedido.Estado.ENTREGADO},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_signal_emitted_on_successful_transition_with_exact_timestamp(self):
         eventos = []
@@ -253,10 +305,10 @@ class OrderStatusTransitionTests(APITestCase):
         try:
             self.client.force_authenticate(user=self.kitchen_user)
             with self.captureOnCommitCallbacks(execute=True):
-                # Salto inválido: Pendiente -> Listo
+                # "Listo" ya no es un estado permitido.
                 res_salto = self.client.patch(
                     self._url(),
-                    {"estado": Pedido.Estado.LISTO},
+                    {"estado": "Listo"},
                     format="json",
                 )
                 # Estado inexistente
@@ -301,13 +353,13 @@ class OrderStatusTransitionTests(APITestCase):
         )
         self.assertEqual(res_courier.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Cocinero no puede pasar Listo -> En camino
-        self.pedido.estado_pedido = Pedido.Estado.LISTO
+        # Cocinero no puede completar una entrega.
+        self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
         self.pedido.save(update_fields=["estado_pedido"])
         self.client.force_authenticate(user=self.kitchen_user)
         res_kitchen = self.client.patch(
             self._url(),
-            {"estado": Pedido.Estado.EN_CAMINO},
+            {"estado": Pedido.Estado.ENTREGADO},
             format="json",
         )
         self.assertEqual(res_kitchen.status_code, status.HTTP_403_FORBIDDEN)

@@ -212,11 +212,11 @@ class SedeHorarioSerializer(serializers.ModelSerializer):
             "horario_atencion_cierre",
             getattr(self.instance, "horario_atencion_cierre", None),
         )
-        if apertura and cierre and apertura >= cierre:
+        if apertura and cierre and apertura == cierre:
             raise serializers.ValidationError(
                 {
                     "horario_atencion_cierre": (
-                        "La hora de cierre debe ser posterior a la hora de apertura."
+                        "La hora de apertura y cierre deben ser diferentes."
                     )
                 }
             )
@@ -271,6 +271,12 @@ class PedidoCocinaItemSerializer(serializers.ModelSerializer):
 
 class PedidoCocinaSerializer(serializers.ModelSerializer):
     sede_id = serializers.IntegerField(read_only=True)
+    sede_nombre = serializers.CharField(source="sede.nombre_sede", read_only=True)
+    modalidad = serializers.CharField(
+        source="registro_entrada.modalidad",
+        read_only=True,
+        default=None,
+    )
     detalles = PedidoCocinaItemSerializer(many=True, read_only=True)
 
     class Meta:
@@ -278,6 +284,8 @@ class PedidoCocinaSerializer(serializers.ModelSerializer):
         fields = [
             "id_pedido",
             "sede_id",
+            "sede_nombre",
+            "modalidad",
             "estado_pedido",
             "fecha_hora_pedido",
             "notas_cliente",
@@ -289,7 +297,7 @@ class PedidoCocinaSerializer(serializers.ModelSerializer):
 class PedidosCocinaColumnasSerializer(serializers.Serializer):
     recibidos = PedidoCocinaSerializer(many=True)
     en_preparacion = PedidoCocinaSerializer(many=True)
-    listos = PedidoCocinaSerializer(many=True)
+    en_camino = PedidoCocinaSerializer(many=True)
 
 
 class PedidosCocinaRespuestaSerializer(serializers.Serializer):
@@ -317,8 +325,21 @@ class PedidoCreateSerializer(serializers.Serializer):
                 {"detail": "Esta cuenta no tiene perfil de cliente."}
             )
 
+    def validate_sede(self, sede):
+        if not sede.esta_en_horario():
+            raise serializers.ValidationError(
+                "La sede está fuera de su horario de atención y no acepta pedidos."
+            )
+        return sede
+
     @transaction.atomic
     def create(self, validated_data):
+        sede = Sede.objects.select_for_update().get(pk=validated_data["sede"].pk)
+        if not sede.esta_en_horario():
+            raise serializers.ValidationError(
+                {"sede": "La sede está fuera de su horario de atención y no acepta pedidos."}
+            )
+        validated_data["sede"] = sede
         items_data = validated_data.pop("items")
         cliente = self.cliente_del_pedido(validated_data)
         from .catalog_views import in_branch, public_products
@@ -822,6 +843,11 @@ class CarritoAddItemSerializer(serializers.Serializer):
             sede = Sede.objects.get(pk=sede_id)
         except Sede.DoesNotExist:
             raise serializers.ValidationError({"sede_id": "La sede indicada no existe."})
+
+        if not sede.esta_en_horario():
+            raise serializers.ValidationError(
+                {"sede_id": "La sede está fuera de su horario de atención y no acepta pedidos."}
+            )
 
         from .catalog_views import in_branch, public_products
 
