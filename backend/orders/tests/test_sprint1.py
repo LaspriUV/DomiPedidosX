@@ -260,7 +260,9 @@ class Sprint1Tests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['user']['role'], 'operator')
         public.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["access"]}')
-        self.assertEqual(public.get('/api/me/').data['sede'], self.branch.pk)
+        perfil = public.get('/api/me/').data
+        self.assertEqual(perfil['sede'], self.branch.pk)
+        self.assertEqual(perfil['sede_nombre'], self.branch.nombre_sede)
         self.operator.is_active = False; self.operator.save()
         self.assertEqual(public.get('/api/me/').status_code, 401)
 

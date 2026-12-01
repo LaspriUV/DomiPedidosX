@@ -11,7 +11,7 @@ Prefijo `/api`; los listados devuelven arrays sin paginación.
 | POST `/auth/login/` | `{username,password}` → `{access,refresh,user}` | Público |
 | POST `/auth/token/` | Alias compatible del login anterior | Público |
 | POST `/auth/token/refresh/` | `{refresh}` → `{access}` | Público |
-| GET `/me/` | Perfil con `role`, `sede`, `can_manage_menu`; dirección del cliente | Autenticado |
+| GET `/me/` | Perfil con `role`, `sede`, `sede_nombre`, `can_manage_menu`; dirección del cliente | Autenticado |
 | POST `/auth/password-reset/` | `{email}` → confirmación genérica | Público |
 | POST `/auth/password-reset/confirm/` | `{uid,token,new_password}` | Público |
 | GET `/categories/?sede=1` | Categorías activas de esa sede | Público |

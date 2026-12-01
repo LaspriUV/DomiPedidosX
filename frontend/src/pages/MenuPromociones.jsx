@@ -65,7 +65,7 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
     <aside className="menu-sidebar">
       <div className="menu-sidebar-brand"><span className="brand-mark">D</span>DomiPedidos<span className="brand-x">X</span></div>
       <span className="menu-sidebar-label">02 / CLIENTE</span>
-      {customer && <button className="menu-nav active" onClick={() => cartHeading.current?.focus()}>⌁ <span>Mi pedido</span></button>}
+      {customer && <button className="menu-nav active" onClick={() => cartHeading.current?.focus()}>⌁ <span>Menú</span></button>}
       {customer && <button className="menu-nav" onClick={() => navigate('/mis-pedidos')}>▤ <span>Mis pedidos</span></button>}
       <button className="menu-nav" onClick={onAccount}>♙ <span>Mi cuenta</span></button>
       <div className="menu-sidebar-info">

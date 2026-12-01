@@ -63,8 +63,7 @@
 }
 
 .ops-subnav-label,
-.ops-context strong,
-.courier-sidebar > span {
+.ops-context strong {
   font-size: 10px;
   letter-spacing: .45px;
 }
@@ -338,60 +337,14 @@
 }
 
 .courier-workspace {
-  display: flex;
+  display: block;
   min-height: calc(100vh - 88px);
 }
 
-.courier-sidebar {
-  display: flex;
-  flex: 0 0 232px;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  padding: 28px 24px;
-  background: #14263d;
-  color: #bbc8d9;
-}
-
-.courier-sidebar > span {
-  margin-bottom: 6px;
-}
-
-.courier-sidebar a {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  border-radius: 9px;
-  padding: 12px;
-  color: #bbc8d9;
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.courier-sidebar a:hover,
-.courier-sidebar .courier-nav-active {
-  background: #d92d36;
-  color: #fff;
-}
-
-.courier-sidebar-branch {
-  display: grid;
-  gap: 5px;
-  margin-top: 8px;
-  border-top: 1px solid #536278;
-  padding-top: 18px;
-  font-size: 12px;
-}
-
-.courier-sidebar-branch small {
-  color: #bbc8d9;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
 .courier-main {
-  flex: 1;
+  max-width: 1000px;
   min-width: 0;
+  margin: 0 auto;
   padding: 30px clamp(22px, 3vw, 40px) 42px;
 }
 
@@ -414,21 +367,13 @@
   font-weight: 700;
 }
 
-.courier-content-grid {
-  display: grid;
-  grid-template-columns: minmax(310px, .92fr) minmax(340px, 1fr);
-  align-items: start;
-  gap: 24px;
-}
-
 .courier-orders {
   display: grid;
   gap: 14px;
   min-width: 0;
 }
 
-.courier-order-card,
-.courier-route-card {
+.courier-order-card {
   min-width: 0;
   border: 1px solid #dce2ea;
   border-radius: 18px;
@@ -500,131 +445,9 @@
   font-size: 12px;
 }
 
-.courier-order-action,
-.courier-order-details {
+.courier-order-action {
   width: 100%;
   margin-top: 12px;
-}
-
-.courier-route-card h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-}
-
-.courier-map {
-  position: relative;
-  height: 248px;
-  overflow: hidden;
-  border-radius: 12px;
-  background-color: #e9eff0;
-  background-image:
-    linear-gradient(90deg, transparent 0 14%, #f9fbfb 14% 17%, transparent 17% 44%, #f9fbfb 44% 47%, transparent 47% 72%, #f9fbfb 72% 75%, transparent 75%),
-    linear-gradient(0deg, transparent 0 16%, #f9fbfb 16% 21%, transparent 21% 45%, #f9fbfb 45% 50%, transparent 50% 75%, #f9fbfb 75% 80%, transparent 80%);
-}
-
-.courier-map::before {
-  position: absolute;
-  top: 28%;
-  left: 6%;
-  width: 22%;
-  height: 26%;
-  border-radius: 6px;
-  background: #d8eadc;
-  content: '';
-}
-
-.courier-map img {
-  position: absolute;
-  top: 18%;
-  left: 28%;
-  z-index: 1;
-}
-
-.courier-map-park,
-.courier-map-road,
-.courier-map-origin,
-.courier-map-destination {
-  position: absolute;
-  z-index: 2;
-}
-
-.courier-map-park {
-  top: 37%;
-  left: 9%;
-  color: #328457;
-  font-size: 9px;
-}
-
-.courier-map-road {
-  top: 56%;
-  left: 8%;
-  color: #627084;
-  font-size: 9px;
-}
-
-.courier-map-origin {
-  top: 51%;
-  left: 47%;
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #d92d36;
-  color: #fff;
-  font-size: 10px;
-}
-
-.courier-map-destination {
-  top: 21%;
-  left: 72%;
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border-radius: 50%;
-  background: #14263d;
-  color: #fff;
-  font-size: 16px;
-}
-
-.courier-map-legend {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  left: 12px;
-  z-index: 3;
-  display: flex;
-  gap: 14px;
-  border-radius: 8px;
-  background: #ffffffed;
-  padding: 9px 11px;
-  color: #172a42;
-  font-size: 10px;
-}
-
-.courier-route-summary {
-  display: grid;
-  gap: 7px;
-  margin-top: 16px;
-  color: #172a42;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.courier-route-summary p,
-.courier-route-summary small {
-  margin: 0;
-  color: #627084;
-}
-
-.courier-route-summary small {
-  font-size: 11px;
-}
-
-.courier-mobile-nav {
-  display: none;
 }
 
 .ops-dialog-backdrop {
@@ -801,43 +624,6 @@
   font-size: 12px;
 }
 
-@media (max-width: 980px) {
-  .courier-sidebar {
-    display: none;
-  }
-
-  .courier-mobile-nav {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    overflow-x: auto;
-    padding: 10px 20px;
-    background: #fff;
-    border-bottom: 1px solid #dce2ea;
-  }
-
-  .courier-mobile-nav span {
-    flex: 0 0 auto;
-    color: #627084;
-    font-size: 10px;
-    font-weight: 700;
-  }
-
-  .courier-mobile-nav a {
-    flex: 0 0 auto;
-    border-radius: 8px;
-    background: #fff0f0;
-    padding: 10px;
-    color: #d92d36;
-    font-size: 12px;
-    text-decoration: none;
-  }
-
-  .courier-content-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 700px) {
   .ops-header {
     min-height: 76px;
@@ -913,10 +699,6 @@
     font-size: 19px;
   }
 
-  .courier-mobile-nav {
-    padding: 9px 16px;
-  }
-
   .courier-title-row {
     gap: 12px;
   }
@@ -925,18 +707,9 @@
     width: 100%;
   }
 
-  .courier-order-card,
-  .courier-route-card {
+  .courier-order-card {
     padding: 16px;
     border-radius: 14px;
-  }
-
-  .courier-map {
-    height: 230px;
-  }
-
-  .courier-map img {
-    left: 21%;
   }
 
   .operator-tabs {

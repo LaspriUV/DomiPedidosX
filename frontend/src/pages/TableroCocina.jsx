@@ -150,7 +150,7 @@ export default function TableroCocina({ user, onLogout }) {
                       <span>{minutosTranscurridos(pedido.fecha_hora_pedido)}</span>
                     </div>
                     <p className="kitchen-order-meta">
-                      {pedido.sede_nombre || `Sede ${pedido.sede_id}`}
+                      {pedido.sede_nombre || user.sede_nombre || 'Sede asignada'}
                       {pedido.modalidad ? ` · ${pedido.modalidad}` : ''}
                     </p>
                     <ul className="kitchen-order-items">
