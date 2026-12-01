@@ -31,7 +31,7 @@ it('permite cancelar solo un pedido pendiente y refresca la lista', async () => 
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 
   const persona = userEvent.setup()
-  render(<PedidosActivosOperador />)
+  render(<PedidosActivosOperador user={{ role: 'operator' }} />)
   await persona.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
 
   expect(api).toHaveBeenCalledWith('/orders/8/cancel/', { method: 'POST' })
@@ -41,7 +41,7 @@ it('permite cancelar solo un pedido pendiente y refresca la lista', async () => 
 
 it('no presenta una acción de cancelación cuando cocina ya inició', async () => {
   api.mockResolvedValue([{ ...pedido, estado_pedido: 'Preparando' }])
-  render(<PedidosActivosOperador />)
+  render(<PedidosActivosOperador user={{ role: 'operator' }} />)
 
   expect(await screen.findByText('Cocina ya inició el flujo; este pedido no se puede cancelar.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument()
@@ -61,7 +61,7 @@ it('permite al operador confirmar la recogida de un pedido de mostrador listo', 
   })
 
   const persona = userEvent.setup()
-  render(<PedidosActivosOperador />)
+  render(<PedidosActivosOperador user={{ role: 'operator' }} />)
   await persona.click(await screen.findByRole('button', { name: 'Confirmar recogida' }))
 
   expect(api).toHaveBeenCalledWith('/pedidos/8/estado/', {

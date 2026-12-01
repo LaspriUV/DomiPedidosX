@@ -1,10 +1,11 @@
 from drf_spectacular.utils import extend_schema
 from django.db.models import Prefetch
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from orders.models import DetallePedido, Pedido
-from orders.permissions import branch_of, role_of
+from orders.models import DetallePedido, Pedido, Sede
+from orders.permissions import IsOrderManager, branch_of, role_of
 
 from .serializers import (
     PedidoDetalleSerializer,
@@ -37,19 +38,38 @@ class EsOperador(permissions.BasePermission):
 
 
 class PedidoOperadorView(generics.GenericAPIView):
-    permission_classes = [EsOperador]
     serializer_class = PedidoOperadorEntradaSerializer
+
+    def get_permissions(self):
+        permission = (
+            IsOrderManager
+            if self.request.method in {"GET", "HEAD", "OPTIONS"}
+            else EsOperador
+        )
+        return [permission()]
 
     @extend_schema(tags=["Pedidos"], responses={200: PedidoPersonalSerializer(many=True)})
     def get(self, request):
-        sede_id = branch_of(request.user)
-        if sede_id is None:
-            return Response(
-                {"detail": "El operador no tiene una sede asignada."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        if role_of(request.user) == "operator":
+            sede_id = branch_of(request.user)
+            if sede_id is None:
+                return Response(
+                    {"detail": "El operador no tiene una sede asignada."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            pedidos = pedidos_con_detalles().filter(sede_id=sede_id)
+        else:
+            sede_param = request.query_params.get("sede")
+            pedidos = pedidos_con_detalles()
+            if sede_param:
+                try:
+                    sede_id = int(sede_param)
+                except (TypeError, ValueError):
+                    raise ValidationError({"sede": "Selecciona una sede válida."})
+                if sede_id < 1 or not Sede.objects.filter(pk=sede_id).exists():
+                    raise ValidationError({"sede": "Selecciona una sede válida."})
+                pedidos = pedidos.filter(sede_id=sede_id)
 
-        pedidos = pedidos_con_detalles().filter(sede_id=sede_id)
         if request.query_params.get("todos") != "true":
             pedidos = pedidos.filter(
                 estado_pedido__in=[

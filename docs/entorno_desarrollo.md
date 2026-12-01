@@ -57,6 +57,8 @@ docker compose exec app python manage.py seed_demo
 docker compose exec app python manage.py createsuperuser
 ```
 
+`seed_demo` desactiva las categorías, productos e inventarios existentes en todas las sedes (sin borrar registros usados por pedidos históricos) y activa un menú de restaurante casual con inventario inicial. Ejecútalo solo cuando quieras reemplazar el catálogo de todas las sedes.
+
 El superusuario se crea una sola vez por proyecto/base de datos. Para detener los servicios, vuelve a la primera terminal y presiona **Ctrl + C**. `docker compose down` quita los contenedores; conserva los datos en Supabase.
 
 ## 3. Ejecutar desde VS Code con Python/Node instalados

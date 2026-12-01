@@ -24,6 +24,9 @@ class PedidoEntradaTests(APITestCase):
         cls.otra_sede = Sede.objects.create(nombre_sede="Norte", direccion="Calle 2", **sede)
         cls.operador = user.objects.create_user("operador", is_staff=True)
         PerfilPersonal.objects.create(usuario=cls.operador, rol="operator", sede=cls.sede)
+        cls.admin = user.objects.create_superuser(
+            "administrador", email="admin@example.com", password="AdminPassword123!"
+        )
         cls.cocina = user.objects.create_user("cocina", is_staff=True)
         PerfilPersonal.objects.create(usuario=cls.cocina, rol="kitchen", sede=cls.sede)
         cls.titular = user.objects.create_user("ana")
@@ -144,6 +147,56 @@ class PedidoEntradaTests(APITestCase):
 
         self.client.force_authenticate(self.cocina)
         self.assertEqual(self.client.get("/api/management/orders/").status_code, 403)
+
+    def test_administrador_lista_pedidos_activos_todas_las_sedes_o_filtrados(self):
+        pedido_centro = Pedido.objects.create(
+            cliente=self.cliente, sede=self.sede, direccion_entrega="Casa Centro"
+        )
+        pedido_norte = Pedido.objects.create(
+            cliente=self.cliente, sede=self.otra_sede, direccion_entrega="Casa Norte"
+        )
+        pedido_cancelado = Pedido.objects.create(
+            cliente=self.cliente,
+            sede=self.otra_sede,
+            direccion_entrega="Pedido cancelado",
+            estado_pedido=Pedido.Estado.CANCELADO,
+        )
+        self.client.force_authenticate(self.admin)
+
+        activos = self.client.get("/api/management/orders/")
+        self.assertEqual(activos.status_code, 200)
+        self.assertEqual(
+            {pedido["id_pedido"] for pedido in activos.data},
+            {pedido_centro.pk, pedido_norte.pk},
+        )
+
+        sede_filtrada = self.client.get(
+            f"/api/management/orders/?sede={self.otra_sede.pk}"
+        )
+        self.assertEqual(sede_filtrada.status_code, 200)
+        self.assertEqual(
+            {pedido["id_pedido"] for pedido in sede_filtrada.data},
+            {pedido_norte.pk},
+        )
+
+        historial = self.client.get(
+            f"/api/management/orders/?todos=true&sede={self.otra_sede.pk}"
+        )
+        self.assertEqual(historial.status_code, 200)
+        self.assertEqual(
+            {pedido["id_pedido"] for pedido in historial.data},
+            {pedido_norte.pk, pedido_cancelado.pk},
+        )
+        self.assertEqual(
+            self.client.get("/api/management/orders/?sede=desconocida").status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/management/orders/", self.datos(), format="json"
+            ).status_code,
+            403,
+        )
 
     def test_validacion_no_deja_pedidos_parciales(self):
         for cambios in (

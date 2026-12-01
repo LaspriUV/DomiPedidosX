@@ -23,6 +23,8 @@ export default function PanelOperador({
   const [errorAlertasStock, setErrorAlertasStock] = useState('')
   const [cargandoAlertasStock, setCargandoAlertasStock] = useState(true)
   const [revisionAlertasStock, setRevisionAlertasStock] = useState(0)
+  const [sedes, setSedes] = useState([])
+  const [sedeSeleccionada, setSedeSeleccionada] = useState('')
 
   const reportError = msg => {
     setLocalError(msg)
@@ -32,6 +34,24 @@ export default function PanelOperador({
   useEffect(() => {
     cargarCategorias()
   }, [])
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return
+    let vigente = true
+    api('/management/branches/')
+      .then(data => {
+        if (!Array.isArray(data)) {
+          throw new Error('El servidor devolvió una lista de sedes inválida.')
+        }
+        if (vigente) setSedes(data)
+      })
+      .catch(err => {
+        if (vigente) reportError('Error al cargar sedes: ' + err.message)
+      })
+    return () => {
+      vigente = false
+    }
+  }, [user?.role])
 
   useEffect(() => {
     let vigente = true
@@ -207,6 +227,23 @@ export default function PanelOperador({
         </p>
       )}
 
+      {user?.role === 'admin' && ['pedidos', 'lista-pedidos'].includes(activeTab) && (
+        <label className="operator-branch-filter">
+          Sede de los pedidos
+          <select
+            value={sedeSeleccionada}
+            onChange={event => setSedeSeleccionada(event.target.value)}
+          >
+            <option value="">Todas las sedes</option>
+            {sedes.map(sede => (
+              <option key={sede.id_sede} value={sede.id_sede}>
+                {sede.nombre_sede}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {activeTab === 'categorias' && (
         <section>
           <h2>Categorías del Menú</h2>
@@ -281,8 +318,18 @@ export default function PanelOperador({
           </table>
         </section>
       )}
-      {activeTab === 'pedidos' && <PedidosActivosOperador />}
-      {activeTab === 'lista-pedidos' && <ListaPedidosOperador />}
+      {activeTab === 'pedidos' && (
+        <PedidosActivosOperador
+          user={user}
+          sedeSeleccionada={user?.role === 'admin' ? sedeSeleccionada : ''}
+        />
+      )}
+      {activeTab === 'lista-pedidos' && (
+        <ListaPedidosOperador
+          user={user}
+          sedeSeleccionada={user?.role === 'admin' ? sedeSeleccionada : ''}
+        />
+      )}
       {activeTab === 'horario' && <HorarioAtencion user={user} />}
       {activeTab === 'notificaciones' && (
         <section className="operator-orders" aria-labelledby="operator-notifications-title">
