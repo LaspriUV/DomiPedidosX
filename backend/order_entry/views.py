@@ -63,7 +63,12 @@ class PedidoOperadorView(generics.GenericAPIView):
 
     @extend_schema(tags=["Pedidos"], responses={201: PedidoPersonalSerializer})
     def post(self, request):
+        from orders.capacity_service import CapacidadAlcanzadaError
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        pedido = serializer.save()
+        try:
+            pedido = serializer.save()
+        except CapacidadAlcanzadaError as exc:
+            return Response(exc.payload, status=status.HTTP_400_BAD_REQUEST)
         return Response(PedidoPersonalSerializer(pedido).data, status=status.HTTP_201_CREATED)

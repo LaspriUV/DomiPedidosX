@@ -11,6 +11,7 @@ from order_entry.models import RegistroPedido
 from order_entry.serializers import PedidoPersonalSerializer
 
 from .models import DetallePedido, Notificacion, Pedido, Repartidor
+from .notifications import extraer_detalle_despacho, notificar_asignacion_repartidor
 from .permissions import IsCourier, IsOrderManager, branch_of, role_of
 
 ESTADOS_ACTIVOS = {
@@ -42,6 +43,7 @@ class AssignDeliveryInputSerializer(serializers.Serializer):
 
 class NotificacionSerializer(serializers.ModelSerializer):
     pedido_id = serializers.IntegerField(source="pedido.id_pedido", read_only=True)
+    detalle_pedido = serializers.SerializerMethodField()
 
     class Meta:
         model = Notificacion
@@ -51,18 +53,29 @@ class NotificacionSerializer(serializers.ModelSerializer):
             "tipo",
             "titulo",
             "mensaje",
+            "detalle_pedido",
             "leida",
             "creada_en",
         ]
 
+    def get_detalle_pedido(self, obj):
+        if not obj.pedido_id:
+            return None
+        return extraer_detalle_despacho(obj.pedido)
+
 
 class CourierPedidoSerializer(PedidoPersonalSerializer):
     asignado_a_mi = serializers.SerializerMethodField()
+    numero_pedido = serializers.IntegerField(source="id_pedido", read_only=True)
+    barrio = serializers.SerializerMethodField()
 
     class Meta(PedidoPersonalSerializer.Meta):
-        fields = [*PedidoPersonalSerializer.Meta.fields, "asignado_a_mi"]
+        fields = [*PedidoPersonalSerializer.Meta.fields, "numero_pedido", "barrio", "asignado_a_mi"]
 
-    def get_asignado_a_mi(self, pedido):
+    def get_barrio(self, pedido) -> str:
+        return extraer_detalle_despacho(pedido)["barrio"]
+
+    def get_asignado_a_mi(self, pedido) -> bool:
         repartidor = self.context["repartidor"]
         return pedido.repartidor_id == repartidor.id_repartidor
 
@@ -197,18 +210,7 @@ class AssignDeliveryView(APIView):
         pedido.repartidor = repartidor
         pedido.save(update_fields=["repartidor"])
 
-        notificacion = None
-        if repartidor.usuario_id:
-            notificacion = Notificacion.objects.create(
-                usuario=repartidor.usuario,
-                pedido=pedido,
-                tipo="asignacion_pedido",
-                titulo=f"Nuevo pedido asignado #{pedido.id_pedido}",
-                mensaje=(
-                    f"Se te asignó el pedido #{pedido.id_pedido} "
-                    f"para entregar en {pedido.direccion_entrega}."
-                ),
-            )
+        notificacion = notificar_asignacion_repartidor(pedido, repartidor)
 
         return Response(
             {
@@ -237,7 +239,10 @@ class NotificationListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        qs = Notificacion.objects.filter(usuario=request.user)
+        qs = (
+            Notificacion.objects.filter(usuario=request.user)
+            .select_related("pedido__cliente", "pedido__sede", "pedido__registro_entrada")
+        )
         if request.query_params.get("solo_no_leidas") == "true":
             qs = qs.filter(leida=False)
         return Response(NotificacionSerializer(qs, many=True).data)
@@ -283,12 +288,10 @@ class CourierOrdersView(APIView):
             )
 
         pedidos = (
-            Pedido.objects.filter(
-                sede_id=sede_id,
-                estado_pedido=Pedido.Estado.EN_CAMINO,
-            )
+            Pedido.objects.filter(sede_id=sede_id)
             .filter(
-                Q(repartidor__isnull=True) | Q(repartidor=repartidor),
+                Q(estado_pedido=Pedido.Estado.EN_CAMINO, repartidor__isnull=True)
+                | Q(repartidor=repartidor, estado_pedido__in=ESTADOS_ACTIVOS),
                 Q(registro_entrada__isnull=True)
                 | ~Q(registro_entrada__modalidad=RegistroPedido.Modalidad.MOSTRADOR),
             )
