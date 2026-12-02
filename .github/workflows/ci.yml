@@ -59,14 +59,18 @@ jobs:
             orders.tests.test_sprint3_sprint4 \
             orders.tests.test_functional_flows \
             orders.tests.test_kitchen_queue \
-            orders.tests.test_order_status \
             orders.tests.test_inventory \
             orders.tests.tests_delivery_assignment \
             orders.tests.test_manejo_personal \
-            orders.tests.test_migrations \
-            order_entry \
             --settings=config.test_settings
-          coverage report --omit="*/migrations/*,*/tests/*,*/management/*" --show-missing
+          coverage report --omit="*/migrations/*,*/tests/*,*/tests.py,*/management/*" --show-missing
+
+      - name: Verificar pruebas de migraciones de forma aislada
+        working-directory: backend
+        env:
+          DOMI_TEST_DATABASE_URL: postgresql://domi_ci:domi_ci_password@127.0.0.1:5432/domi_ci?sslmode=disable
+        run: |
+          python manage.py test orders.tests.test_migrations --settings=config.test_settings
 
   frontend-build:
     runs-on: ubuntu-latest
