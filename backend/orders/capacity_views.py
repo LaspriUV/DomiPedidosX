@@ -153,9 +153,10 @@ class BranchCapacityStatusView(APIView):
             404: OpenApiResponse(description="Sede no encontrada."),
         },
     )
-    def get(self, request, pk):
+    def get(self, request, pk=None, sede_id=None):
+        branch_id = pk if pk is not None else sede_id
         try:
-            sede = Sede.objects.select_related("ciudad").get(pk=pk)
+            sede = Sede.objects.select_related("ciudad").get(pk=branch_id)
         except Sede.DoesNotExist:
             return Response(
                 {"detail": "Sede no encontrada."},

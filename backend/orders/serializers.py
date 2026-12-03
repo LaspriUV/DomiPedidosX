@@ -366,10 +366,13 @@ class PedidoCreateSerializer(UbicacionSerializer):
     @transaction.atomic
     def create(self, validated_data):
         from .capacity_service import validar_capacidad_o_bloquear
+        from .catalog_views import in_branch, public_products
+        from .coverage_service import validar_cobertura_direccion
         from .promotions_service import (
             registrar_uso_promocion,
             validar_promocion_para_pedido,
         )
+        from service_rules.availability import validar_disponibilidad
 
         sede = Sede.objects.select_for_update().get(pk=validated_data["sede"].pk)
         if not sede.esta_en_horario():
@@ -380,12 +383,33 @@ class PedidoCreateSerializer(UbicacionSerializer):
         validar_capacidad_o_bloquear(sede)
 
         validated_data["sede"] = sede
-        from service_rules.availability import validar_disponibilidad
         validar_disponibilidad(sede, validated_data)
         items_data = validated_data.pop("items")
         codigo_promocion = (validated_data.pop("codigo_promocion", "") or "").strip()
         cliente = self.cliente_del_pedido(validated_data)
-        from .catalog_views import in_branch, public_products
+
+        # HU-E6: Validar que la dirección georreferenciada esté dentro de la zona de cobertura.
+        latitud_entrega = validated_data.get("latitud_entrega")
+        longitud_entrega = validated_data.get("longitud_entrega")
+
+        if latitud_entrega is None and getattr(cliente, "latitud", None) is not None:
+            latitud_entrega = cliente.latitud
+        if longitud_entrega is None and getattr(cliente, "longitud", None) is not None:
+            longitud_entrega = cliente.longitud
+
+        cobertura = validar_cobertura_direccion(
+            sede=sede,
+            latitud=latitud_entrega,
+            longitud=longitud_entrega,
+        )
+        if not cobertura["en_cobertura"]:
+            raise serializers.ValidationError(
+                {
+                    "detail": cobertura["mensaje"],
+                    "codigo": "FUERA_DE_COBERTURA",
+                    "distancia_km": cobertura["distancia_km"],
+                }
+            )
 
         product_ids = [item["producto_id"] for item in items_data]
         if len(product_ids) != len(set(product_ids)):
@@ -460,11 +484,21 @@ class PedidoCreateSerializer(UbicacionSerializer):
             sede=validated_data["sede"],
             direccion_entrega=validated_data["direccion_entrega"],
             notas_cliente=validated_data.get("notas_cliente", ""),
+            latitud_entrega=latitud_entrega,
+            longitud_entrega=longitud_entrega,
+            zona_cobertura=cobertura["zona"],
+            tarifa_domicilio=cobertura["tarifa_domicilio"] or Decimal("0.00"),
+            tiempo_estimado_minutos=cobertura["tiempo_estimado_minutos"],
         )
-        if validated_data.get("latitud_entrega") is not None and validated_data.get("longitud_entrega") is not None:
+
+        if latitud_entrega is not None and longitud_entrega is not None:
             from service_rules.models import UbicacionEntrega
-            UbicacionEntrega.objects.create(pedido=pedido, latitud=validated_data["latitud_entrega"],
-                                           longitud=validated_data["longitud_entrega"])
+
+            UbicacionEntrega.objects.create(
+                pedido=pedido,
+                latitud=latitud_entrega,
+                longitud=longitud_entrega,
+            )
 
         for item in items_data:
             producto = products[item["producto_id"]]

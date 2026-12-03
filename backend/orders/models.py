@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+from decimal import Decimal
 
 
 def dias_atencion_por_defecto():
@@ -413,6 +414,24 @@ class Pedido(models.Model):
     fecha_hora_pedido = models.DateTimeField(auto_now_add=True)
     tiempo_estimado_entrega = models.DateTimeField(null=True, blank=True)
 
+    latitud_entrega = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    longitud_entrega = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    zona_cobertura = models.ForeignKey(
+        "service_rules.ZonaCobertura",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pedidos",
+    )
+    tarifa_domicilio = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    tiempo_estimado_minutos = models.PositiveIntegerField(null=True, blank=True)
+
     class Meta:
         db_table = "pedido"
         ordering = ["-fecha_hora_pedido"]
@@ -733,3 +752,5 @@ class UsoPromocion(models.Model):
 
     def __str__(self):
         return f"{self.promocion.codigo} en Pedido #{self.pedido_id} ({self.fecha_uso})"
+
+

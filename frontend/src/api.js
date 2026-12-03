@@ -55,3 +55,28 @@ export async function api(path, { auth = true, retry = true, ...options } = {}) 
   }
   return payload
 }
+
+export async function getBranchCapacity(sedeId) {
+  return api(`/branches/${sedeId}/capacity/`)
+}
+
+export async function getOperatorCapacityAlerts() {
+  const data = await api('/notificaciones/?solo_no_leidas=true')
+  return Array.isArray(data)
+    ? data.filter(item => item.tipo === 'alerta_capacidad')
+    : []
+}
+
+export async function markNotificationAsRead(notificationId) {
+  return api(`/notificaciones/${notificationId}/leer/`, {
+    method: 'PATCH',
+  })
+}
+
+// HU-E6: Validar cobertura georreferenciada
+export async function validateCoverage({ sede, latitud, longitud }) {
+  return api('/coverage/validate/', {
+    method: 'POST',
+    body: JSON.stringify({ sede, latitud, longitud }),
+  })
+}

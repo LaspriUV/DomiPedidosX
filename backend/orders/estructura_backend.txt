@@ -1,0 +1,148 @@
+Listado de rutas de carpetas para el volumen Disco local
+El número de serie del volumen es FA50-4D80
+D:.
+|   admin.py
+|   apps.py
+|   capacity_service.py
+|   capacity_views.py
+|   catalog_serializers.py
+|   catalog_views.py
+|   delivery_views.py
+|   estructura_backend.txt
+|   inventory_serializers.py
+|   inventory_views.py
+|   kitchen_views.py
+|   models.py
+|   notifications.py
+|   order_state_machine.py
+|   order_status_views.py
+|   permissions.py
+|   promotions_service.py
+|   promotion_views.py
+|   serializers.py
+|   signals.py
+|   urls.py
+|   views.py
+|   __init__.py
+|   
++---management
+|   |   __init__.py
+|   |   
+|   +---commands
+|   |   |   seed_demo.py
+|   |   |   __init__.py
+|   |   |   
+|   |   \---__pycache__
+|   |           seed_demo.cpython-311.pyc
+|   |           __init__.cpython-311.pyc
+|   |           
+|   \---__pycache__
+|           __init__.cpython-311.pyc
+|           
++---migrations
+|   |   0001_initial.py
+|   |   0002_cliente_extension_telefonica_and_more.py
+|   |   0003_cliente_latitud_cliente_longitud.py
+|   |   0004_menu_sprint1.py
+|   |   0004_perfiltrabajador.py
+|   |   0005_migrate_menu_data.py
+|   |   0006_categorias_por_sede.py
+|   |   0007_merge_0004_perfiltrabajador_0006_categorias_por_sede.py
+|   |   0008_producto_tipo_de_producto.py
+|   |   0009_auditoriapersonal.py
+|   |   0010_carrito_itemcarrito.py
+|   |   0010_inventario_activo.py
+|   |   0011_historial_estado_pedido.py
+|   |   0012_merge_20261129_1327.py
+|   |   0013_repartidor_asignacion_notificacion.py
+|   |   0014_normalize_pedido_estado_flujo.py
+|   |   0015_calificacion_repartidor.py
+|   |   0015_promocion_topecapacidadsede_usopromocion.py
+|   |   0016_horario_semanal_y_sede_activa.py
+|   |   0017_inventario_actualizado_en.py
+|   |   0018_merge_20261203_1148.py
+|   |   __init__.py
+|   |   
+|   \---__pycache__
+|           0001_initial.cpython-311.pyc
+|           0002_cliente_extension_telefonica_and_more.cpython-311.pyc
+|           0002_customeraddress.cpython-311.pyc
+|           0003_cliente_latitud_cliente_longitud.cpython-311.pyc
+|           0003_empleado_departamento_ingrediente_producto_and_more.cpython-311.pyc
+|           0004_menu_sprint1.cpython-311.pyc
+|           0004_perfiltrabajador.cpython-311.pyc
+|           0005_migrate_menu_data.cpython-311.pyc
+|           0006_categorias_por_sede.cpython-311.pyc
+|           0007_merge_0004_perfiltrabajador_0006_categorias_por_sede.cpython-311.pyc
+|           0008_producto_tipo_de_producto.cpython-311.pyc
+|           0009_auditoriapersonal.cpython-311.pyc
+|           0010_carrito_itemcarrito.cpython-311.pyc
+|           0010_inventario_activo.cpython-311.pyc
+|           0011_historial_estado_pedido.cpython-311.pyc
+|           0012_merge_20261129_1327.cpython-311.pyc
+|           0013_repartidor_asignacion_notificacion.cpython-311.pyc
+|           0014_normalize_pedido_estado_flujo.cpython-311.pyc
+|           0015_calificacion_repartidor.cpython-311.pyc
+|           0015_promocion_topecapacidadsede_usopromocion.cpython-311.pyc
+|           0016_horario_semanal_y_sede_activa.cpython-311.pyc
+|           0017_inventario_actualizado_en.cpython-311.pyc
+|           0018_merge_20261203_1148.cpython-311.pyc
+|           __init__.cpython-311.pyc
+|           
++---tests
+|   |   e2e_server.py
+|   |   initial_tests.py
+|   |   tests_delivery_assignment.py
+|   |   test_courier_feedback.py
+|   |   test_functional_flows.py
+|   |   test_inventory.py
+|   |   test_kitchen_queue.py
+|   |   test_manejo_personal.py
+|   |   test_migrations.py
+|   |   test_order_status.py
+|   |   test_seed_demo.py
+|   |   test_sprint1.py
+|   |   test_sprint2.py
+|   |   test_sprint3_sprint4.py
+|   |   __init__.py
+|   |   
+|   \---__pycache__
+|           tests_delivery_assignment.cpython-311.pyc
+|           test_courier_feedback.cpython-311.pyc
+|           test_functional_flows.cpython-311.pyc
+|           test_inventory.cpython-311.pyc
+|           test_kitchen_queue.cpython-311.pyc
+|           test_manejo_personal.cpython-311.pyc
+|           test_migrations.cpython-311.pyc
+|           test_order_status.cpython-311.pyc
+|           test_seed_demo.cpython-311.pyc
+|           test_sprint1.cpython-311.pyc
+|           test_sprint2.cpython-311.pyc
+|           test_sprint3_sprint4.cpython-311.pyc
+|           __init__.cpython-311.pyc
+|           
+\---__pycache__
+        admin.cpython-311.pyc
+        apps.cpython-311.pyc
+        capacity_service.cpython-311.pyc
+        capacity_views.cpython-311.pyc
+        catalog_serializers.cpython-311.pyc
+        catalog_views.cpython-311.pyc
+        delivery_views.cpython-311.pyc
+        inventory_serializers.cpython-311.pyc
+        inventory_views.cpython-311.pyc
+        kitchen_views.cpython-311.pyc
+        models.cpython-311.pyc
+        notifications.cpython-311.pyc
+        order_state_machine.cpython-311.pyc
+        order_status_views.cpython-311.pyc
+        permissions.cpython-311.pyc
+        promotions_service.cpython-311.pyc
+        promotion_views.cpython-311.pyc
+        serializers.cpython-311.pyc
+        signals.cpython-311.pyc
+        tests.cpython-311.pyc
+        urls.cpython-311.pyc
+        views.cpython-311.pyc
+        __init__.cpython-311.pyc
+        

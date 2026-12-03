@@ -64,6 +64,11 @@ from .delivery_views import (
     NotificationListView,
     NotificationReadView,
 )
+from .coverage_views import (
+    ValidarCoberturaView,
+    ZonaCoberturaDetailView,
+    ZonaCoberturaListCreateView,
+)
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="health-check"),
@@ -118,4 +123,7 @@ urlpatterns = [
     path("team-members/", TeamMemberListCreateView.as_view(), name="team-members"),
     path("team-members/<int:pk>/status/", TeamMemberStatusView.as_view(), name="team-member-status"),
     path("team-members/audit/", TeamMemberAuditListView.as_view(), name="team-member-audit"),
+    path("coverage/zones/",ZonaCoberturaListCreateView.as_view(),name="coverage-zones-list-create",),
+    path("coverage/zones/<int:pk>/", ZonaCoberturaDetailView.as_view(),name="coverage-zones-detail",),
+    path("coverage/validate/",ValidarCoberturaView.as_view(),name="coverage-validate",),
 ]
