@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { api } from '../../src/api.js'
+import { api, apiResponse } from '../../src/api.js'
 import MenuPromociones from '../../src/pages/MenuPromociones.jsx'
 import PedidosCliente from '../../src/pages/PedidosCliente.jsx'
 import { money } from '../../src/utils/productos.js'
 
-vi.mock('../../src/api.js', () => ({ api: vi.fn() }))
+vi.mock('../../src/api.js', () => ({ api: vi.fn(), apiResponse: vi.fn() }))
 
 const cliente = { id: 28, role: 'customer', nombres: 'Eva', direccion_residencia: 'Calle 4' }
 const productos = [
@@ -27,6 +27,7 @@ const pedido = {
   direccion_entrega: 'Calle 4',
   detalles: [{ id_linea: 1, nombre_producto: 'Pizza', cantidad: 2, precio_unitario_aplicado: '9000.50', subtotal_linea: null }],
 }
+const snapshot = p => ({ pedido: p, etapas: [{ estado: 'Pendiente', fecha: p.fecha_hora_pedido }], eta: null, hora_servidor: new Date().toISOString(), finalizado: ['Entregado', 'Cancelado'].includes(p.estado_pedido), revision: JSON.stringify(p) })
 const verDetalle = () => render(<PedidosCliente orderId="9" navigate={navigate} />)
 const boton = name => screen.getByRole('button', { name })
 const resumen = () => within(screen.getByRole('complementary', { name: /^Mi pedido/ }))
@@ -34,7 +35,9 @@ const resumen = () => within(screen.getByRole('complementary', { name: /^Mi pedi
 beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
-  api.mockImplementation(async path => path.endsWith('/horario/') ? horarioAbierto : undefined)
+  apiResponse.mockImplementation((path, { signal }) => new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new DOMException('Abortado', 'AbortError')), { once: true }) }))
+  api.mockImplementation(async path => path.endsWith('/horario/') ? horarioAbierto
+    : path === '/orders/availability/' ? { disponible: true, codigo: 'DISPONIBLE', detail: 'Disponible', alternativas: [] } : undefined)
 })
 
 it('C1/C3 suma unidades, conserva otros productos y aísla el carrito por cliente y sede', async () => {
@@ -69,6 +72,7 @@ it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar'
   await user.type(resumen().getByLabelText('Indicaciones para Pizza'), 'Sin cebolla')
   await user.click(boton('Continuar pedido'))
   expect(api).not.toHaveBeenCalledWith('/orders/', expect.anything())
+  await waitFor(() => expect(boton('Confirmar pedido')).toBeEnabled())
   api.mockRejectedValueOnce(new Error('Revisa la conexión')).mockResolvedValueOnce({ id_pedido: 9 })
   await user.selectOptions(screen.getByLabelText('Medio de pago simulado'), 'tarjeta')
   await user.click(boton('Confirmar pedido'))
@@ -76,8 +80,8 @@ it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar'
   expect(resumen().getByRole('heading', { name: /^Mi pedido/ })).toHaveTextContent('1 unidad')
   await user.click(boton('Confirmar pedido'))
   expect(navigate).toHaveBeenCalledWith('/mis-pedidos/9')
-  expect(api.mock.calls[1][0]).toBe('/orders/')
-  expect(JSON.parse(api.mock.calls[1][1].body)).toEqual({
+  const orderCall = api.mock.calls.find(([path]) => path === '/orders/')
+  expect(JSON.parse(orderCall[1].body)).toEqual({
     sede: 3, direccion_entrega: 'Calle 4', metodo_pago: 'tarjeta', notas_cliente: 'Pizza: Sin cebolla',
     items: [{ producto_id: 1, cantidad: 1 }],
   })
@@ -107,7 +111,7 @@ it('C5/C8 solo envía cancelación después de la segunda confirmación', async 
       estado = 'Cancelado'
       return { message: 'Pedido cancelado.' }
     }
-    return { ...pedido, estado_pedido: estado }
+    return snapshot({ ...pedido, estado_pedido: estado })
   })
   verDetalle()
   await user.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
@@ -124,9 +128,9 @@ it('C5/C8 solo envía cancelación después de la segunda confirmación', async 
 
 it('C5 muestra el rechazo del servidor si cocina inicia la preparación durante el diálogo', async () => {
   const user = userEvent.setup()
-  api.mockResolvedValueOnce(pedido)
+  api.mockResolvedValueOnce(snapshot(pedido))
     .mockRejectedValueOnce(new Error('El pedido ya está en preparación.'))
-    .mockResolvedValue({ ...pedido, estado_pedido: 'Preparando' })
+    .mockResolvedValue(snapshot({ ...pedido, estado_pedido: 'Preparando' }))
   verDetalle()
   await user.click(await screen.findByRole('button', { name: 'Cancelar pedido' }))
   await user.click(boton('Sí, cancelar pedido'))
@@ -138,15 +142,15 @@ it('C5 muestra el rechazo del servidor si cocina inicia la preparación durante 
 it('permite calificar al repartidor y muestra la observación guardada en el pedido', async () => {
   const user = userEvent.setup()
   api.mockImplementation(async (path, options) => {
-    if (path === '/orders/9/') {
-      return {
+    if (path === '/orders/9/tracking/') {
+      return snapshot({
         ...pedido,
         estado_pedido: 'Entregado',
         modalidad: 'domicilio',
         puede_calificar_repartidor: true,
         calificacion_repartidor: null,
         observacion_repartidor: '',
-      }
+      })
     }
     if (path === '/orders/9/calificar-repartidor/' && options.method === 'POST') {
       return {
@@ -178,7 +182,7 @@ it('permite calificar al repartidor y muestra la observación guardada en el ped
 })
 
 it('solo muestra la opción de calificar cuando el pedido está entregado y tiene repartidor', async () => {
-  api.mockResolvedValue({ ...pedido, puede_calificar_repartidor: false })
+  api.mockResolvedValue(snapshot({ ...pedido, puede_calificar_repartidor: false }))
   verDetalle()
 
   await screen.findByText('Pedido #9')

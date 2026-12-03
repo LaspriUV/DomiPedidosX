@@ -7,6 +7,7 @@ import RestablecerContrasena from './pages/RestablecerContrasena.jsx'
 import GestionMenu from './pages/GestionMenu.jsx'
 import GestionPersonal from './pages/GestionPersonal.jsx'
 import MenuPromociones from './pages/MenuPromociones.jsx'
+import PanelAdministrativo from './pages/PanelAdministrativo.jsx'
 import InicioPersonal from './pages/InicioPersonal.jsx'
 import GestionInventario from './pages/GestionInventario.jsx'
 import PanelOperador from './pages/PanelOperador.jsx'
@@ -17,6 +18,7 @@ import TableroCocina from './pages/TableroCocina.jsx'
 import PedidosRepartidor from './pages/PedidosRepartidor.jsx'
 import { homeFor } from './utils/session.js'
 import './sprint1.css'
+import './sprint3.css'
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -172,6 +174,17 @@ export default function App() {
 
   const isAdmin = user?.role === 'admin'
 
+  function changeBranch(value) {
+    const next = String(value)
+    if (!branches.some(sede => String(sede.id_sede) === next)) return
+    setBranch(next)
+    sessionStorage.setItem(branchSessionKey, next)
+    setLoadedBranch('')
+    setCategories([])
+    setProducts([])
+    setError('')
+  }
+
   let content
   if (path === '/recuperar-contrasena') {
     content = <RecuperarContrasena navigate={navigate} />
@@ -200,6 +213,8 @@ export default function App() {
     content = <PedidosRepartidor user={user} onLogout={logout} />
   } else if (user.role !== 'customer' && !user.can_manage_menu) {
     content = <InicioPersonal user={user} onLogout={logout} />
+  } else if (isAdmin && path.startsWith('/administracion')) {
+    content = <PanelAdministrativo user={user} section={path.split('/')[2]} navigate={navigate} onLogout={logout} />
   } else if (customerOrders) {
     content = <PedidosCliente key={path} orderId={path.split('/')[2]} navigate={navigate} />
   } else if (path === '/mi-cuenta') {
@@ -248,6 +263,7 @@ export default function App() {
   } else if (user.can_manage_menu && path !== '/menu') {
     content = (
       <GestionMenu
+        onOpenAdmin={isAdmin ? () => navigate('/administracion') : undefined}
         onPreview={() => navigate('/menu')}
         onOpenInventory={() => navigate('/gestion-inventario')}
         onOpenOperator={() => navigate('/panel-operador')}
@@ -264,14 +280,7 @@ export default function App() {
             <select
               aria-label="Sede del menú"
               value={branch}
-              onChange={e => {
-                setBranch(e.target.value)
-                sessionStorage.setItem(branchSessionKey, e.target.value)
-                setLoadedBranch('')
-                setCategories([])
-                setProducts([])
-                setError('')
-              }}
+              onChange={e => changeBranch(e.target.value)}
             >
               <option value="" disabled>
                 Selecciona una sede
@@ -298,6 +307,7 @@ export default function App() {
           key={`${user.id}:${branch}`}
           user={user}
           branch={branch}
+          onAlternative={changeBranch}
           catalogReady={!!branch && branch === loadedBranch}
           error={error}
           onLogout={logout}

@@ -24,6 +24,9 @@ export default function PedidoOperador({ user, onBack }) {
   const [contactoTelefono, setContactoTelefono] = useState('')
   const [modalidad, setModalidad] = useState('mostrador')
   const [direccion, setDireccion] = useState('')
+  const [latitud, setLatitud] = useState('')
+  const [longitud, setLongitud] = useState('')
+  const [requiereUbicacion, setRequiereUbicacion] = useState(false)
   const [notas, setNotas] = useState('')
   const [pago, setPago] = useState('')
   const [busqueda, setBusqueda] = useState('')
@@ -77,6 +80,8 @@ export default function PedidoOperador({ user, onBack }) {
           : 'No se pudo confirmar que la sede esté abierta.'
 
   function elegirCliente(id) {
+    setLatitud('')
+    setLongitud('')
     setCliente(id)
     if (id === CLIENTE_FINAL_ID) {
       setDireccion('')
@@ -96,6 +101,9 @@ export default function PedidoOperador({ user, onBack }) {
   }
 
   function nuevoPedido() {
+    setLatitud('')
+    setLongitud('')
+    setRequiereUbicacion(false)
     setRecibo(null)
     setCliente('')
     setContactoNombre('')
@@ -143,6 +151,9 @@ export default function PedidoOperador({ user, onBack }) {
           modalidad,
           metodo_pago: pago,
           ...(modalidad === 'domicilio' && { direccion_entrega: direccion.trim() }),
+          ...(modalidad === 'domicilio' && latitud !== '' && longitud !== '' && {
+            latitud_entrega: Number(latitud).toFixed(6), longitud_entrega: Number(longitud).toFixed(6),
+          }),
           ...(notas.trim() && { notas_cliente: notas.trim() }),
           items: lineas.map(p => ({ producto_id: p.id_producto, cantidad: seleccion[p.id_producto] })),
         }),
@@ -150,6 +161,7 @@ export default function PedidoOperador({ user, onBack }) {
       setRecibo(pedido)
     } catch (err) {
       setError(err.message)
+      if (err.fields?.requiere_ubicacion) setRequiereUbicacion(true)
     } finally {
       envioEnCurso.current = false
       setEnviando(false)
@@ -223,8 +235,13 @@ export default function PedidoOperador({ user, onBack }) {
                     </select>
                   </label>
                   {modalidad === 'domicilio' && <label className="operator-wide">Dirección de entrega
-                    <input required maxLength={150} value={direccion} disabled={enviando} onChange={e => setDireccion(e.target.value)} />
+                    <input required maxLength={150} value={direccion} disabled={enviando} onChange={e => { setDireccion(e.target.value); setLatitud(''); setLongitud('') }} />
                   </label>}
+                  {modalidad === 'domicilio' && requiereUbicacion && <>
+                    <p className="operator-wide">Solicita al cliente las coordenadas de su dirección para comprobar la cobertura.</p>
+                    <label>Latitud de entrega<input type="number" step="any" min="-90" max="90" required value={latitud} disabled={enviando} onChange={e => setLatitud(e.target.value)} /></label>
+                    <label>Longitud de entrega<input type="number" step="any" min="-180" max="180" required value={longitud} disabled={enviando} onChange={e => setLongitud(e.target.value)} /></label>
+                  </>}
                   <label className="operator-wide">Notas para cocina o entrega
                     <textarea maxLength={500} value={notas} disabled={enviando} onChange={e => setNotas(e.target.value)} />
                   </label>

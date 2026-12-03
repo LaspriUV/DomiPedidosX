@@ -1,7 +1,14 @@
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 
 from .models import Inventario, Producto, Sede
 from .permissions import branch_of, role_of
+
+
+class InventarioModificado(APIException):
+    status_code = 409
+    default_detail = "El inventario cambió mientras lo editabas. Cierra el formulario y vuelve a abrirlo para revisar las cantidades actuales."
+    default_code = "inventario_modificado"
 
 
 class InventorySerializer(serializers.ModelSerializer):
@@ -23,6 +30,7 @@ class InventorySerializer(serializers.ModelSerializer):
     tipo_de_producto = serializers.SerializerMethodField()
     sede_nombre = serializers.CharField(source="sede.nombre_sede", read_only=True)
     stock_bajo = serializers.SerializerMethodField()
+    version = serializers.DateTimeField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = Inventario
@@ -39,6 +47,8 @@ class InventorySerializer(serializers.ModelSerializer):
             "stock_maximo",
             "stock_bajo",
             "activo",
+            "actualizado_en",
+            "version",
         ]
         validators = []
         extra_kwargs = {
@@ -57,6 +67,10 @@ class InventorySerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         user = self.context["request"].user
         instance = self.instance
+        if "version" in attrs:
+            version = attrs.pop("version")
+            if instance is not None and version != instance.actualizado_en:
+                raise InventarioModificado()
         user_role = role_of(user)
         user_branch_id = branch_of(user)
 
