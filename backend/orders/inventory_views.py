@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import F, Q
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -141,6 +142,14 @@ class ManagedInventoryDetailView(
     ManagedInventoryQueryset, generics.RetrieveUpdateAPIView
 ):
     http_method_names = ["get", "patch", "put", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return qs.select_for_update(of=("self",)) if self.request.method in {"PATCH", "PUT"} else qs
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
 
 
 class ManagedInventoryDisableView(

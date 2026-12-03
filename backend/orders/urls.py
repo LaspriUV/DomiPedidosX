@@ -6,6 +6,7 @@ from order_entry.views import (
     DetallePedidoClienteView,
     PedidoOperadorView,
 )
+from service_rules.views import DisponibilidadPedidoView
 from .views import (
     BranchListView,
     CustomerListView,
@@ -81,6 +82,7 @@ urlpatterns = [
     path("management/inventory/", ManagedInventoryListCreateView.as_view(), name="managed-inventory"),
     path("management/inventory/<int:pk>/", ManagedInventoryDetailView.as_view(), name="managed-inventory-detail"),
     path("management/inventory/<int:pk>/disable/", ManagedInventoryDisableView.as_view(), name="managed-inventory-disable"),
+    path("orders/availability/", DisponibilidadPedidoView.as_view(), name="order-availability"),
     path("orders/", OrderListCreateView.as_view(), name="orders"),
     path("orders/<int:pk>/", DetallePedidoClienteView.as_view(), name="customer-order-detail"),
     path("orders/<int:pk>/calificar-repartidor/", CalificarRepartidorView.as_view(), name="rate-order-courier"),

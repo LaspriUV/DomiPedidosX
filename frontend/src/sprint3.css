@@ -1,0 +1,19 @@
+.inventory-low-notice, .availability-notice { border: 1px solid #dfc791; background: #fff8e8; color: #704511; border-radius: 10px; padding: 14px 16px; margin: 16px 0; overflow-wrap: anywhere; }
+.inventory-low-notice .inline-link { margin-left: 6px; }
+.inventory-updated { display: block; font-size: .75rem; color: #526577; margin-top: 6px; white-space: normal; }
+.inventory-edit-content { min-width: 0; }
+.inventory-edit-content .inv-modal-checkbox { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.inventory-edit-content .inv-modal-checkbox input { width: 18px; height: 18px; }
+.availability-ready { background: #edf7ef; border-color: #aacbb1; color: #215c35; }
+.availability-blocked { background: #fff3ec; border-color: #e8b79d; color: #813e22; }
+.availability-notice p { margin: 0 0 10px; }
+.availability-notice ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.availability-notice button { white-space: normal; max-width: 100%; }
+.delivery-location { margin: 16px 0; padding: 12px; background: #f2f5f8; border-radius: 10px; }
+.delivery-location .location-help { font-size: .78rem; color: #4a6173; }
+.delivery-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 600px) {
+  .delivery-coordinates { grid-template-columns: 1fr; }
+  .inventory-edit-content .inv-modal-grid { grid-template-columns: 1fr; }
+  .inventory-edit-content .inv-modal-actions { flex-wrap: wrap; }
+}

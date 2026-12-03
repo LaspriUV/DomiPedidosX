@@ -245,6 +245,13 @@ class Inventario(models.Model):
     stock_minimo = models.IntegerField(default=10)
     stock_maximo = models.IntegerField(default=1000)
     activo = models.BooleanField(default=True)
+    actualizado_en = models.DateTimeField(null=True, blank=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        self.actualizado_en = timezone.now()
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"actualizado_en"}
+        return super().save(*args, **kwargs)
 
     class Meta:
         db_table = "inventario"

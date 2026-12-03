@@ -55,9 +55,13 @@ export default function PanelOperador({
 
   useEffect(() => {
     let vigente = true
+    let consultando = false
+    const controller = new AbortController()
     async function cargarAlertasStock() {
+      if (consultando) return
+      consultando = true
       try {
-        const data = await api('/management/inventory/alerts/')
+        const data = await api('/management/inventory/alerts/', { signal: controller.signal })
         if (!Array.isArray(data)) {
           throw new Error('El servidor devolvió una lista de alertas inválida.')
         }
@@ -66,8 +70,9 @@ export default function PanelOperador({
           setErrorAlertasStock('')
         }
       } catch (err) {
-        if (vigente) setErrorAlertasStock(err.message)
+        if (vigente && err.name !== 'AbortError') setErrorAlertasStock(err.message)
       } finally {
+        consultando = false
         if (vigente) setCargandoAlertasStock(false)
       }
     }
@@ -75,9 +80,17 @@ export default function PanelOperador({
     setCargandoAlertasStock(true)
     cargarAlertasStock()
     const interval = window.setInterval(cargarAlertasStock, 30000)
+    const onStorage = event => { if (event.key === 'domi_menu_revision') cargarAlertasStock() }
+    window.addEventListener('focus', cargarAlertasStock)
+    window.addEventListener('domi:inventory-updated', cargarAlertasStock)
+    window.addEventListener('storage', onStorage)
     return () => {
       vigente = false
+      controller.abort()
       window.clearInterval(interval)
+      window.removeEventListener('focus', cargarAlertasStock)
+      window.removeEventListener('domi:inventory-updated', cargarAlertasStock)
+      window.removeEventListener('storage', onStorage)
     }
   }, [revisionAlertasStock])
 
@@ -221,6 +234,12 @@ export default function PanelOperador({
         </button>
       </nav>
 
+      {activeTab !== 'notificaciones' && alertasStock.length > 0 && <div className="inventory-low-notice" role="status">
+        <strong>{alertasStock.length} {alertasStock.length === 1 ? 'producto necesita' : 'productos necesitan'} reabastecimiento.</strong>{' '}
+        <button type="button" className="inline-link" onClick={() => setActiveTab('notificaciones')}>Ver alertas de stock</button>
+      </div>}
+      {activeTab !== 'notificaciones' && errorAlertasStock && <p role="alert" className="error-message">No se pudieron actualizar las alertas de inventario. <button className="inline-link" onClick={() => setActiveTab('notificaciones')}>Revisar alertas</button></p>}
+
       {localError && (
         <p className="error-message" role="alert" style={{ marginBottom: '1rem' }}>
           {localError}
@@ -350,7 +369,7 @@ export default function PanelOperador({
           {errorAlertasStock && <p className="ops-alert ops-alert-error" role="alert">{errorAlertasStock}</p>}
           {cargandoAlertasStock && alertasStock.length === 0 ? (
             <p className="courier-empty">Consultando inventario…</p>
-          ) : alertasStock.length === 0 ? (
+          ) : alertasStock.length === 0 && !errorAlertasStock ? (
             <p className="courier-empty">No hay productos en el mínimo de stock.</p>
           ) : (
             <div className="operator-orders-list">
@@ -362,6 +381,7 @@ export default function PanelOperador({
                       {alerta.nivel === 'agotado' ? 'Agotado' : 'Stock bajo'}
                     </span>
                   </div>
+                  <p><strong>Sede:</strong> {alerta.nombre_sede}</p>
                   <p>
                     Quedan <strong>{alerta.cantidad_disponible}</strong> unidades; el mínimo configurado es{' '}
                     <strong>{alerta.stock_minimo}</strong>.
@@ -371,6 +391,7 @@ export default function PanelOperador({
             </div>
           )}
           <p className="operator-notifications-refresh-note">Las alertas se revisan automáticamente cada 30 segundos.</p>
+          {onOpenInventory && <button type="button" className="secondary-button" onClick={onOpenInventory}>Reabastecer inventario</button>}
         </section>
       )}
     </div>

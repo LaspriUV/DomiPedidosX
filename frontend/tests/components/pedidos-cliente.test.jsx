@@ -34,7 +34,8 @@ const resumen = () => within(screen.getByRole('complementary', { name: /^Mi pedi
 beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
-  api.mockImplementation(async path => path.endsWith('/horario/') ? horarioAbierto : undefined)
+  api.mockImplementation(async path => path.endsWith('/horario/') ? horarioAbierto
+    : path === '/orders/availability/' ? { disponible: true, codigo: 'DISPONIBLE', detail: 'Disponible', alternativas: [] } : undefined)
 })
 
 it('C1/C3 suma unidades, conserva otros productos y aísla el carrito por cliente y sede', async () => {
@@ -69,6 +70,7 @@ it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar'
   await user.type(resumen().getByLabelText('Indicaciones para Pizza'), 'Sin cebolla')
   await user.click(boton('Continuar pedido'))
   expect(api).not.toHaveBeenCalledWith('/orders/', expect.anything())
+  await waitFor(() => expect(boton('Confirmar pedido')).toBeEnabled())
   api.mockRejectedValueOnce(new Error('Revisa la conexión')).mockResolvedValueOnce({ id_pedido: 9 })
   await user.selectOptions(screen.getByLabelText('Medio de pago simulado'), 'tarjeta')
   await user.click(boton('Confirmar pedido'))
@@ -76,8 +78,8 @@ it('C1 conserva el carrito al fallar el envío y abre el detalle tras confirmar'
   expect(resumen().getByRole('heading', { name: /^Mi pedido/ })).toHaveTextContent('1 unidad')
   await user.click(boton('Confirmar pedido'))
   expect(navigate).toHaveBeenCalledWith('/mis-pedidos/9')
-  expect(api.mock.calls[1][0]).toBe('/orders/')
-  expect(JSON.parse(api.mock.calls[1][1].body)).toEqual({
+  const orderCall = api.mock.calls.find(([path]) => path === '/orders/')
+  expect(JSON.parse(orderCall[1].body)).toEqual({
     sede: 3, direccion_entrega: 'Calle 4', metodo_pago: 'tarjeta', notas_cliente: 'Pizza: Sin cebolla',
     items: [{ producto_id: 1, cantidad: 1 }],
   })

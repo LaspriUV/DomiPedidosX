@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "node --test tests/unit/*.test.js",
     "test:e2e": "playwright test",
+    "test:integration": "node tests/integration/run.js",
     "test:components": "vitest run --config vitest.config.js"
   },
   "dependencies": {

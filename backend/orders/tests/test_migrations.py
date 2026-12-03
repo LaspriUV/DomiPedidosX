@@ -6,10 +6,11 @@ from django.test import TransactionTestCase
 class MenuMigrationTests(TransactionTestCase):
     def test_existing_products_and_unambiguous_branches_are_preserved(self):
         executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
         old_target = [('orders', '0003_cliente_latitud_cliente_longitud')]
         new_target = [('orders', '0005_migrate_menu_data')]
-        executor.migrate(old_target)
         try:
+            executor.migrate(old_target)
             old = executor.loader.project_state(old_target).apps
             dep = old.get_model('orders', 'Departamento').objects.create(nombre_departamento='Migración')
             city = old.get_model('orders', 'Ciudad').objects.create(nombre_ciudad='Ciudad migración', departamento=dep)
@@ -36,14 +37,15 @@ class MenuMigrationTests(TransactionTestCase):
             self.assertIsNone(migrated.objects.get(pk=products[2].pk).sede_id)
             self.assertEqual(migrated.objects.count(), 3)
         finally:
-            MigrationExecutor(connection).migrate([('orders', '0006_categorias_por_sede')])
+            MigrationExecutor(connection).migrate(latest)
 
     def test_global_categories_are_split_without_losing_products(self):
         previous = [('orders', '0005_migrate_menu_data')]
-        latest = [('orders', '0006_categorias_por_sede')]
+        new_target = [('orders', '0006_categorias_por_sede')]
         executor = MigrationExecutor(connection)
-        executor.migrate(previous)
+        latest = executor.loader.graph.leaf_nodes()
         try:
+            executor.migrate(previous)
             old = executor.loader.project_state(previous).apps
             dep = old.get_model('orders', 'Departamento').objects.create(nombre_departamento='Categorías')
             city = old.get_model('orders', 'Ciudad').objects.create(nombre_ciudad='Ciudad categorías', departamento=dep)
@@ -57,8 +59,8 @@ class MenuMigrationTests(TransactionTestCase):
             legacy = Product.objects.create(codigo_de_barras='legacy', nombre_producto='Compartido',
                 categoria=category, tipo_de_producto='Comida', precio_compra=100, precio_venta=200)
             executor = MigrationExecutor(connection)
-            executor.migrate(latest)
-            new = executor.loader.project_state(latest).apps
+            executor.migrate(new_target)
+            new = executor.loader.project_state(new_target).apps
             Product = new.get_model('orders', 'Producto')
             for product, branch in zip(products, branches):
                 current = Product.objects.get(pk=product.pk)

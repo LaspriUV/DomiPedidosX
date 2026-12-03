@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from service_rules.serializers import UbicacionSerializer
 
 from .models import (
     AuditoriaPersonal,
@@ -324,7 +325,7 @@ class LineaPedidoEntradaSerializer(serializers.Serializer):
     cantidad = serializers.IntegerField(min_value=1, max_value=20)
 
 
-class PedidoCreateSerializer(serializers.Serializer):
+class PedidoCreateSerializer(UbicacionSerializer):
     sede = serializers.PrimaryKeyRelatedField(queryset=Sede.objects.all())
     direccion_entrega = serializers.CharField(max_length=150)
     notas_cliente = serializers.CharField(
@@ -355,6 +356,8 @@ class PedidoCreateSerializer(serializers.Serializer):
                 {"sede": "La sede está fuera de su horario de atención y no acepta pedidos."}
             )
         validated_data["sede"] = sede
+        from service_rules.availability import validar_disponibilidad
+        validar_disponibilidad(sede, validated_data)
         items_data = validated_data.pop("items")
         cliente = self.cliente_del_pedido(validated_data)
         from .catalog_views import in_branch, public_products
@@ -420,6 +423,10 @@ class PedidoCreateSerializer(serializers.Serializer):
             direccion_entrega=validated_data["direccion_entrega"],
             notas_cliente=validated_data.get("notas_cliente", ""),
         )
+        if validated_data.get("latitud_entrega") is not None and validated_data.get("longitud_entrega") is not None:
+            from service_rules.models import UbicacionEntrega
+            UbicacionEntrega.objects.create(pedido=pedido, latitud=validated_data["latitud_entrega"],
+                                           longitud=validated_data["longitud_entrega"])
 
         for item in items_data:
             producto = products[item["producto_id"]]
