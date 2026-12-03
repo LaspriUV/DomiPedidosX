@@ -33,6 +33,8 @@ class PedidoDetalleSerializer(PedidoSerializer):
     calificacion_repartidor = serializers.IntegerField(read_only=True, allow_null=True)
     observacion_repartidor = serializers.CharField(read_only=True)
     puede_calificar_repartidor = serializers.SerializerMethodField()
+    latitud_entrega = serializers.DecimalField(source="ubicacion_entrega.latitud", max_digits=9, decimal_places=6, read_only=True, default=None)
+    longitud_entrega = serializers.DecimalField(source="ubicacion_entrega.longitud", max_digits=9, decimal_places=6, read_only=True, default=None)
     operador_creador = serializers.IntegerField(source="registro_entrada.operador_creador_id", read_only=True, default=None)
     modalidad = serializers.CharField(source="registro_entrada.modalidad", read_only=True, default=None)
     metodo_pago = serializers.CharField(source="registro_entrada.metodo_pago", read_only=True, default=None)
@@ -52,6 +54,8 @@ class PedidoDetalleSerializer(PedidoSerializer):
             "modalidad",
             "metodo_pago",
             "cliente_final",
+            "latitud_entrega",
+            "longitud_entrega",
         ]
 
     def get_puede_calificar_repartidor(self, pedido):
@@ -171,4 +175,4 @@ class PedidoOperadorEntradaSerializer(PedidoClienteEntradaSerializer):
             attrs["direccion_entrega"] = ""
         elif not attrs.get("direccion_entrega"):
             raise serializers.ValidationError({"direccion_entrega": "Indica la dirección para el domicilio."})
-        return attrs
+        return super().validate(attrs)

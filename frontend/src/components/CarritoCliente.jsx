@@ -4,19 +4,64 @@ import { importeLinea } from '../utils/carrito.js'
 import { money } from '../utils/productos.js'
 import DialogoPedido from './DialogoPedido.jsx'
 import ImagenProducto from './ImagenProducto.jsx'
+import AvisoDisponibilidad from './AvisoDisponibilidad.jsx'
+import useDisponibilidadPedido from '../hooks/useDisponibilidadPedido.js'
 
 export default function CarritoCliente({ headingRef, user, branch, products, cart, catalogReady,
-  notice, busy, onBusy, onQuantity, onNote, onClear, navigate, orderingAllowed, scheduleMessage }) {
+  notice, busy, onBusy, onQuantity, onNote, onClear, navigate, orderingAllowed, scheduleMessage, onAlternative }) {
   const [review, setReview] = useState(false)
   const [address, setAddress] = useState(user.direccion_residencia || '')
   const [payment, setPayment] = useState('efectivo')
   const [error, setError] = useState('')
+  const [latitude, setLatitude] = useState(user.latitud ?? '')
+  const [longitude, setLongitude] = useState(user.longitud ?? '')
+  const [needsLocation, setNeedsLocation] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const geoRequest = useRef(0)
   const submitting = useRef(false)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false }
+    return () => { mounted.current = false; geoRequest.current += 1 }
   }, [])
+
+  const hasLat = String(latitude).trim() !== ''
+  const hasLon = String(longitude).trim() !== ''
+  const validCoordinates = hasLat && hasLon && Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude)) && Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180
+  const location = validCoordinates ? { latitud_entrega: Number(latitude).toFixed(6), longitud_entrega: Number(longitude).toFixed(6) } : {}
+  const validationError = !address.trim() ? 'Escribe una dirección de entrega.'
+    : (hasLat || hasLon) && !validCoordinates ? 'Revisa la ubicación: latitud entre −90 y 90 y longitud entre −180 y 180.' : ''
+  const availability = useDisponibilidadPedido(review, { sede: Number(branch), direccion_entrega: address.trim(), ...location }, validationError)
+  useEffect(() => {
+    if (availability.result?.requiere_ubicacion) setNeedsLocation(true)
+  }, [availability.result])
+
+  function changeAddress(value) {
+    setAddress(value)
+    // Las coordenadas verificadas corresponden a la dirección anterior.
+    setLatitude('')
+    setLongitude('')
+    setError('')
+    geoRequest.current += 1
+    setLocating(false)
+  }
+
+  function locate() {
+    if (!navigator.geolocation) { setError('Tu navegador no ofrece ubicación. Puedes escribir las coordenadas de entrega.'); return }
+    const attempt = ++geoRequest.current
+    setLocating(true)
+    setError('')
+    navigator.geolocation.getCurrentPosition(position => {
+      if (!mounted.current || attempt !== geoRequest.current) return
+      setLatitude(position.coords.latitude.toFixed(6))
+      setLongitude(position.coords.longitude.toFixed(6))
+      setLocating(false)
+    }, () => {
+      if (!mounted.current || attempt !== geoRequest.current) return
+      setLocating(false)
+      setError('No pudimos obtener tu ubicación. Permite el acceso o escribe las coordenadas de entrega.')
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 })
+  }
 
   const lines = products.filter(p => cart[p.id]).map(product => ({ product, ...cart[product.id] }))
   const units = lines.reduce((sum, line) => sum + line.cantidad, 0)
@@ -36,6 +81,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
       setError('Escribe una dirección de entrega.')
       return
     }
+    if (availability.checking || availability.error || !availability.result?.disponible || locating) return
     submitting.current = true
     onBusy(true)
     setError('')
@@ -44,6 +90,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
         method: 'POST',
         body: JSON.stringify({
           sede: Number(branch), direccion_entrega: address.trim(), metodo_pago: payment,
+          ...location,
           notas_cliente: notes,
           items: lines.map(({ product, cantidad }) => ({ producto_id: product.id, cantidad })),
         }),
@@ -51,7 +98,10 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
       onClear()
       if (mounted.current) navigate(`/mis-pedidos/${created.id_pedido}`)
     } catch (err) {
-      if (mounted.current) setError(err.message)
+      if (mounted.current) {
+        if (err.fields?.disponible === false && err.fields?.codigo) availability.reject(err.fields)
+        else setError(err.message)
+      }
     } finally {
       submitting.current = false
       if (mounted.current) onBusy(false)
@@ -99,8 +149,18 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
         <fieldset disabled={busy}>
           {!orderingAllowed && <p role="status" className="service-hours-closed">{scheduleMessage}</p>}
           <label>Dirección de entrega
-            <input value={address} onChange={event => setAddress(event.target.value)} required maxLength={150} autoComplete="street-address" />
+            <input value={address} onChange={event => changeAddress(event.target.value)} required maxLength={150} autoComplete="street-address" />
           </label>
+          {needsLocation && <section className="delivery-location" aria-label="Ubicación de entrega">
+            <p>Indica el punto exacto de esta dirección para verificar si podemos entregar allí.</p>
+            <button type="button" className="secondary-button" onClick={locate} disabled={locating}>{locating ? 'Obteniendo ubicación…' : 'Usar mi ubicación actual'}</button>
+            <p className="location-help">Usa tu ubicación actual solo si estás en la dirección de entrega. También puedes copiar las coordenadas de ese punto desde tu aplicación de mapas.</p>
+            <div className="delivery-coordinates">
+              <label>Latitud de entrega<input type="number" step="any" min="-90" max="90" value={latitude} onChange={e => { geoRequest.current += 1; setLocating(false); setLatitude(e.target.value) }} /></label>
+              <label>Longitud de entrega<input type="number" step="any" min="-180" max="180" value={longitude} onChange={e => { geoRequest.current += 1; setLocating(false); setLongitude(e.target.value) }} /></label>
+            </div>
+          </section>}
+          <AvisoDisponibilidad {...availability} onRetry={availability.retry} onAlternative={onAlternative} busy={busy} />
           <label>Medio de pago simulado
             <select value={payment} onChange={event => setPayment(event.target.value)}>
               <option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="transferencia">Transferencia</option>
@@ -111,7 +171,7 @@ export default function CarritoCliente({ headingRef, user, branch, products, car
           {!units && <p role="alert">Los productos seleccionados ya no están disponibles.</p>}
           <div className="form-actions">
             <button type="button" className="secondary-button" onClick={() => setReview(false)}>Volver al carrito</button>
-            <button className="primary-button" disabled={!units || !catalogReady || !orderingAllowed || tooLong}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</button>
+            <button className="primary-button" disabled={!units || !catalogReady || !orderingAllowed || tooLong || availability.checking || !!availability.error || !availability.result?.disponible || locating}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</button>
           </div>
         </fieldset>
       </form>

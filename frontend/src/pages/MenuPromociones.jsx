@@ -7,7 +7,7 @@ import { textoHorario } from '../utils/horario.js'
 import { money } from '../utils/productos.js'
 import '../pedidos-cliente.css'
 
-const MenuPromociones = ({ products, categories, user, branch, branchName, catalogReady, error, navigate, onAccount, onLogout }) => {
+const MenuPromociones = ({ products, categories, user, branch, branchName, catalogReady, error, navigate, onAccount, onLogout, onAlternative }) => {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const customer = user.role === 'customer'
@@ -111,6 +111,7 @@ const MenuPromociones = ({ products, categories, user, branch, branchName, catal
           headingRef={cartHeading} user={user} branch={branch} products={products} cart={cart}
           catalogReady={catalogReady} notice={notice} busy={busy} onBusy={setBusy} navigate={navigate}
           orderingAllowed={pedidoHabilitado} scheduleMessage={mensajeHorario}
+          onAlternative={onAlternative}
           onQuantity={changeQuantity} onClear={clearCart}
           onNote={(id, nota) => setCart(current => ({ ...current, [id]: { ...current[id], nota } }))}
         />}

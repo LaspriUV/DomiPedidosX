@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
+import DialogoPedido from '../components/DialogoPedido.jsx'
+import { fechaInventario, notificarCambioInventario } from '../utils/inventario.js'
 
 const emptyForm = {
   sede: '',
@@ -43,6 +45,7 @@ export default function GestionInventario({
   const [form, setForm] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
 
   // Modal confirmación deshabilitar
   const [disableTarget, setDisableTarget] = useState(null)
@@ -108,10 +111,11 @@ export default function GestionInventario({
   )
 
   // 3. Cargar inventario
+  const inventoryBranch = isAdmin ? branch : ''
   const loadInventory = useCallback(
     signal => {
       const params = new URLSearchParams()
-      if (isAdmin && branch) params.set('sede', branch)
+      if (inventoryBranch) params.set('sede', inventoryBranch)
       if (activoFilter !== 'all') params.set('activo', activoFilter)
       if (stockBajoFilter !== 'all') params.set('stock_bajo', stockBajoFilter)
       if (search.trim()) params.set('search', search.trim())
@@ -119,7 +123,7 @@ export default function GestionInventario({
       const qs = params.toString()
       return api(`/management/inventory/${qs ? `?${qs}` : ''}`, { signal })
     },
-    [isAdmin, branch, activoFilter, stockBajoFilter, search]
+    [inventoryBranch, activoFilter, stockBajoFilter, search]
   )
 
   useEffect(() => {
@@ -127,7 +131,7 @@ export default function GestionInventario({
     setLoading(true)
     setError('')
     loadInventory(controller.signal)
-      .then(data => setItems(Array.isArray(data) ? data : []))
+      .then(data => { if (!controller.signal.aborted) setItems(Array.isArray(data) ? data : []) })
       .catch(err => {
         if (err.name !== 'AbortError') setError(err.message)
       })
@@ -189,7 +193,7 @@ export default function GestionInventario({
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (saving) return
+    if (submitting.current) return
 
     const cantidad = Number(form.cantidad_disponible)
     const minimo = Number(form.stock_minimo)
@@ -199,16 +203,16 @@ export default function GestionInventario({
       setFormError('Selecciona un producto.')
       return
     }
-    if (Number.isNaN(cantidad) || cantidad < 0) {
-      setFormError('La cantidad disponible debe ser un número mayor o igual a 0.')
+    if (!form.cantidad_disponible.trim() || !Number.isSafeInteger(cantidad) || cantidad < 0) {
+      setFormError('La cantidad disponible debe ser un número entero mayor o igual a 0.')
       return
     }
-    if (Number.isNaN(minimo) || minimo < 0) {
-      setFormError('El stock mínimo debe ser un número mayor o igual a 0.')
+    if (!form.stock_minimo.trim() || !Number.isSafeInteger(minimo) || minimo < 0) {
+      setFormError('El stock mínimo debe ser un número entero mayor o igual a 0.')
       return
     }
-    if (Number.isNaN(maximo) || maximo < 1) {
-      setFormError('El stock máximo debe ser al menos 1.')
+    if (!form.stock_maximo.trim() || !Number.isSafeInteger(maximo) || maximo < 1) {
+      setFormError('El stock máximo debe ser un número entero de al menos 1.')
       return
     }
     if (minimo > maximo) {
@@ -220,6 +224,7 @@ export default function GestionInventario({
       return
     }
 
+    submitting.current = true
     setSaving(true)
     setFormError('')
     setError('')
@@ -234,6 +239,7 @@ export default function GestionInventario({
             stock_minimo: minimo,
             stock_maximo: maximo,
             activo: form.activo,
+            version: editingItem.actualizado_en ?? null,
           }),
         })
         setNotice('Registro de inventario actualizado correctamente.')
@@ -248,6 +254,7 @@ export default function GestionInventario({
           if (!form.sede) {
             setFormError('Selecciona una sede.')
             setSaving(false)
+            submitting.current = false
             return
           }
           payload.sede = Number(form.sede)
@@ -260,10 +267,13 @@ export default function GestionInventario({
       }
 
       closeModal()
+      notificarCambioInventario()
       setRevision(r => r + 1)
     } catch (err) {
       setFormError(err.message)
+      if (err.status === 409) setRevision(r => r + 1)
     } finally {
+      submitting.current = false
       setSaving(false)
     }
   }
@@ -278,6 +288,7 @@ export default function GestionInventario({
         method: 'PATCH',
       })
       setDisableTarget(null)
+      notificarCambioInventario()
       setNotice(res?.message || 'Registro de inventario deshabilitado correctamente.')
       setRevision(r => r + 1)
     } catch (err) {
@@ -298,6 +309,7 @@ export default function GestionInventario({
         body: JSON.stringify({ activo: true }),
       })
       setNotice(`Inventario de "${item.producto_nombre}" reactivado correctamente.`)
+      notificarCambioInventario()
       setRevision(r => r + 1)
     } catch (err) {
       setError(err.message)
@@ -474,6 +486,7 @@ export default function GestionInventario({
                     </td>
                     <td style={{ padding: '0.75rem' }}>
                       {item.stock_minimo} / {item.stock_maximo}
+                      <small className="inventory-updated">Actualizado: {fechaInventario(item.actualizado_en)}</small>
                     </td>
                     <td style={{ padding: '0.75rem' }}>
                       <span className={`status-pill ${item.activo ? 'active' : 'inactive'}`}>
@@ -519,19 +532,8 @@ export default function GestionInventario({
 
       {/* Modal Crear / Editar inventario */}
       {showModal && (
-        <div
-          className="inv-modal-backdrop"
-          role="presentation"
-          onClick={e => {
-            if (e.target === e.currentTarget && !saving) closeModal()
-          }}
-        >
-          <div
-            className="inv-modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="inv-modal-title"
-          >
+        <DialogoPedido titleId="inv-modal-title" busy={saving} onDismiss={closeModal}>
+          <div className="inventory-edit-content">
             <div className="inv-modal-header">
               <h2 id="inv-modal-title">
                 {editingItem ? 'Editar inventario' : 'Registrar inventario'}
@@ -553,12 +555,14 @@ export default function GestionInventario({
               </p>
             )}
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} aria-busy={saving}>
+              <fieldset disabled={saving}>
               <div className="inv-modal-grid">
                 <label className="inv-modal-field">
                   <span>PRODUCTO</span>
                   <select
                     value={form.producto}
+                    disabled={!!editingItem}
                     onChange={e => setForm(old => ({ ...old, producto: e.target.value }))}
                     required
                   >
@@ -642,6 +646,12 @@ export default function GestionInventario({
                 </label>
               </div>
 
+              {form.activo && form.cantidad_disponible !== '' && Number(form.cantidad_disponible) <= Number(form.stock_minimo) && (
+                <p role="status" className="inventory-low-notice">
+                  {Number(form.cantidad_disponible) === 0 ? 'Producto agotado.' : 'Stock bajo.'} {editingItem?.producto_nombre || selectedProduct?.nombre_producto} en {editingItem?.sede_nombre || branches.find(b => String(b.id_sede) === form.sede)?.nombre_sede}: {form.cantidad_disponible} unidades, mínimo {form.stock_minimo}.
+                </p>
+              )}
+
               {editingItem && (
                 <label className="inv-modal-checkbox">
                   <input
@@ -670,9 +680,10 @@ export default function GestionInventario({
                       : 'Crear registro'}
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
-        </div>
+        </DialogoPedido>
       )}
 
       {/* Modal Confirmación Deshabilitar */}

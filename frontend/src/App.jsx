@@ -17,6 +17,7 @@ import TableroCocina from './pages/TableroCocina.jsx'
 import PedidosRepartidor from './pages/PedidosRepartidor.jsx'
 import { homeFor } from './utils/session.js'
 import './sprint1.css'
+import './sprint3.css'
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -172,6 +173,17 @@ export default function App() {
 
   const isAdmin = user?.role === 'admin'
 
+  function changeBranch(value) {
+    const next = String(value)
+    if (!branches.some(sede => String(sede.id_sede) === next)) return
+    setBranch(next)
+    sessionStorage.setItem(branchSessionKey, next)
+    setLoadedBranch('')
+    setCategories([])
+    setProducts([])
+    setError('')
+  }
+
   let content
   if (path === '/recuperar-contrasena') {
     content = <RecuperarContrasena navigate={navigate} />
@@ -264,14 +276,7 @@ export default function App() {
             <select
               aria-label="Sede del menú"
               value={branch}
-              onChange={e => {
-                setBranch(e.target.value)
-                sessionStorage.setItem(branchSessionKey, e.target.value)
-                setLoadedBranch('')
-                setCategories([])
-                setProducts([])
-                setError('')
-              }}
+              onChange={e => changeBranch(e.target.value)}
             >
               <option value="" disabled>
                 Selecciona una sede
@@ -298,6 +303,7 @@ export default function App() {
           key={`${user.id}:${branch}`}
           user={user}
           branch={branch}
+          onAlternative={changeBranch}
           catalogReady={!!branch && branch === loadedBranch}
           error={error}
           onLogout={logout}

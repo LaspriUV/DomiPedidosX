@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "orders",
     "order_entry",
+    "service_rules",
 ]
 
 MIDDLEWARE = [
