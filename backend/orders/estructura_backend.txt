@@ -7,6 +7,8 @@ D:.
 |   capacity_views.py
 |   catalog_serializers.py
 |   catalog_views.py
+|   coverage_service.py
+|   coverage_views.py
 |   delivery_views.py
 |   estructura_backend.txt
 |   inventory_serializers.py
@@ -61,6 +63,7 @@ D:.
 |   |   0016_horario_semanal_y_sede_activa.py
 |   |   0017_inventario_actualizado_en.py
 |   |   0018_merge_20261203_1148.py
+|   |   0019_pedido_latitud_entrega_pedido_longitud_entrega_and_more.py
 |   |   __init__.py
 |   |   
 |   \---__pycache__
@@ -87,6 +90,7 @@ D:.
 |           0016_horario_semanal_y_sede_activa.cpython-311.pyc
 |           0017_inventario_actualizado_en.cpython-311.pyc
 |           0018_merge_20261203_1148.cpython-311.pyc
+|           0019_pedido_latitud_entrega_pedido_longitud_entrega_and_more.cpython-311.pyc
 |           __init__.cpython-311.pyc
 |           
 +---tests
@@ -128,6 +132,8 @@ D:.
         capacity_views.cpython-311.pyc
         catalog_serializers.cpython-311.pyc
         catalog_views.cpython-311.pyc
+        coverage_service.cpython-311.pyc
+        coverage_views.cpython-311.pyc
         delivery_views.cpython-311.pyc
         inventory_serializers.cpython-311.pyc
         inventory_views.cpython-311.pyc

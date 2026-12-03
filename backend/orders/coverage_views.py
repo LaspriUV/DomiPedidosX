@@ -36,28 +36,23 @@ class ZonaCoberturaSerializer(serializers.ModelSerializer):
             "sede",
             "sede_nombre",
             "nombre",
-            "latitud_centro",
-            "longitud_centro",
+            "latitud",
+            "longitud",
             "radio_km",
-            "tarifa_domicilio",
-            "tiempo_estimado_minutos",
-            "activo",
-            "creado_en",
-            "actualizado_en",
+            "activa",
         ]
-        read_only_fields = ["id", "sede_nombre", "creado_en", "actualizado_en"]
+        read_only_fields = ["id", "sede_nombre"]
 
-    def validate_latitud_centro(self, value):
+    def validate_latitud(self, value):
         if value < -90 or value > 90:
             raise serializers.ValidationError("La latitud debe estar entre -90 y 90.")
         return value
 
-    def validate_longitud_centro(self, value):
+    def validate_longitud(self, value):
         if value < -180 or value > 180:
             raise serializers.ValidationError("La longitud debe estar entre -180 y 180.")
         return value
-
-
+    
 class ValidarCoberturaInputSerializer(serializers.Serializer):
     sede = serializers.PrimaryKeyRelatedField(queryset=Sede.objects.all())
     latitud = serializers.DecimalField(max_digits=9, decimal_places=6)
@@ -80,7 +75,7 @@ class ZonaCoberturaListCreateView(generics.ListCreateAPIView):
         if sede_id:
             qs = qs.filter(sede_id=sede_id)
         if solo_activas in ("true", "1", "yes"):
-            qs = qs.filter(activo=True)
+            qs = qs.filter(activa=True)
         return qs
 
 

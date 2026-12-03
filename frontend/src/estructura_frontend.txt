@@ -16,6 +16,7 @@ D:.
 |       domipedidos-mark.svg
 |       
 +---components
+|       AlertaCapacidadOperador.jsx
 |       AuthLayout.jsx
 |       AvisoDisponibilidad.jsx
 |       CabeceraOperativa.jsx

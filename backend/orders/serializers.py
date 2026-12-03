@@ -389,27 +389,47 @@ class PedidoCreateSerializer(UbicacionSerializer):
         cliente = self.cliente_del_pedido(validated_data)
 
         # HU-E6: Validar que la dirección georreferenciada esté dentro de la zona de cobertura.
-        latitud_entrega = validated_data.get("latitud_entrega")
-        longitud_entrega = validated_data.get("longitud_entrega")
-
-        if latitud_entrega is None and getattr(cliente, "latitud", None) is not None:
-            latitud_entrega = cliente.latitud
-        if longitud_entrega is None and getattr(cliente, "longitud", None) is not None:
-            longitud_entrega = cliente.longitud
-
-        cobertura = validar_cobertura_direccion(
-            sede=sede,
-            latitud=latitud_entrega,
-            longitud=longitud_entrega,
-        )
-        if not cobertura["en_cobertura"]:
-            raise serializers.ValidationError(
-                {
-                    "detail": cobertura["mensaje"],
-                    "codigo": "FUERA_DE_COBERTURA",
-                    "distancia_km": cobertura["distancia_km"],
-                }
+        modalidad = (
+            validated_data.get("modalidad")
+            or (
+                self.initial_data.get("modalidad")
+                if isinstance(self.initial_data, dict)
+                else None
             )
+            or ""
+        ).lower()
+        es_mostrador = modalidad == "mostrador"
+
+        if es_mostrador:
+            latitud_entrega = None
+            longitud_entrega = None
+            cobertura = {
+                "zona": None,
+                "tarifa_domicilio": Decimal("0.00"),
+                "tiempo_estimado_minutos": None,
+            }
+        else:
+            latitud_entrega = validated_data.get("latitud_entrega")
+            longitud_entrega = validated_data.get("longitud_entrega")
+
+            if latitud_entrega is None and getattr(cliente, "latitud", None) is not None:
+                latitud_entrega = cliente.latitud
+            if longitud_entrega is None and getattr(cliente, "longitud", None) is not None:
+                longitud_entrega = cliente.longitud
+
+            cobertura = validar_cobertura_direccion(
+                sede=sede,
+                latitud=latitud_entrega,
+                longitud=longitud_entrega,
+            )
+            if not cobertura["en_cobertura"]:
+                raise serializers.ValidationError(
+                    {
+                        "detail": cobertura["mensaje"],
+                        "codigo": "FUERA_DE_COBERTURA",
+                        "distancia_km": cobertura["distancia_km"],
+                    }
+                )
 
         product_ids = [item["producto_id"] for item in items_data]
         if len(product_ids) != len(set(product_ids)):
