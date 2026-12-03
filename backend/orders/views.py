@@ -289,12 +289,17 @@ class OrderListCreateView(APIView):
 
     @extend_schema(request=PedidoClienteEntradaSerializer, responses={201: PedidoDetalleSerializer})
     def post(self, request):
+        from .capacity_service import CapacidadAlcanzadaError
+
         serializer = PedidoClienteEntradaSerializer(
             data=request.data,
             context={"request": request},
         )
         if serializer.is_valid():
-            pedido = serializer.save()
+            try:
+                pedido = serializer.save()
+            except CapacidadAlcanzadaError as exc:
+                return Response(exc.payload, status=status.HTTP_400_BAD_REQUEST)
             return Response(
                 PedidoDetalleSerializer(pedido).data,
                 status=status.HTTP_201_CREATED,
@@ -666,3 +671,28 @@ class TeamMemberAuditListView(generics.ListAPIView):
 class CustomTokenObtainPairView(TokenObtainPairView):
     authentication_classes = []
     serializer_class = CustomTokenObtainPairSerializer
+
+
+class HealthCheckView(APIView):
+    """Endpoint de verificación de salud para despliegues en producción (HU-H5)."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from django.db import connection
+
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+            return Response(
+                {"status": "ok", "database": "ok"},
+                status=status.HTTP_200_OK,
+            )
+        except Exception:
+            logger.exception("Fallo en health check de base de datos")
+            return Response(
+                {"status": "error", "database": "unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )

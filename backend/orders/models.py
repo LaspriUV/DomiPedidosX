@@ -377,6 +377,7 @@ class Repartidor(models.Model):
     class Meta:
         db_table = "repartidor"
 
+
 class Pedido(models.Model):
     class Estado(models.TextChoices):
         PENDIENTE = "Pendiente", "Pendiente"
@@ -587,6 +588,7 @@ class HistorialEstadoPedido(models.Model):
             f"{self.estado_anterior} -> {self.estado_nuevo}"
         )
 
+
 class Notificacion(models.Model):
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -610,3 +612,124 @@ class Notificacion(models.Model):
     class Meta:
         db_table = "notificacion"
         ordering = ["-creada_en"]
+
+
+class TopeCapacidadSede(models.Model):
+    """Configuración de topes de pedidos simultáneos por sede y franja horaria (HU-E1)."""
+
+    sede = models.ForeignKey(
+        Sede,
+        db_column="id_sede",
+        on_delete=models.CASCADE,
+        related_name="topes_capacidad",
+    )
+    nombre_franja = models.CharField(max_length=60)
+    hora_inicio = models.TimeField()
+    hora_fin = models.TimeField()
+    max_pedidos_simultaneos = models.PositiveIntegerField()
+    umbral_alerta_porcentaje = models.PositiveSmallIntegerField(default=80)
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "tope_capacidad_sede"
+        ordering = ["sede_id", "hora_inicio"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("sede", "hora_inicio", "hora_fin"),
+                name="uq_tope_sede_franja",
+            )
+        ]
+
+    def contiene_hora(self, hora) -> bool:
+        return self.hora_inicio <= hora < self.hora_fin
+
+    def __str__(self):
+        return (
+            f"{self.sede.nombre_sede} - {self.nombre_franja} "
+            f"({self.hora_inicio:%H:%M}-{self.hora_fin:%H:%M}, max {self.max_pedidos_simultaneos})"
+        )
+
+
+class Promocion(models.Model):
+    """Promociones y combos con vigencia y cupo máximo diario (HU-B16, HU-E10)."""
+
+    class TipoDescuento(models.TextChoices):
+        PORCENTAJE = "porcentaje", "Porcentaje"
+        MONTO_FIJO = "monto_fijo", "Monto fijo"
+
+    nombre = models.CharField(max_length=120)
+    codigo = models.CharField(max_length=40, unique=True)
+    descripcion = models.TextField(blank=True)
+    tipo_descuento = models.CharField(
+        max_length=20,
+        choices=TipoDescuento.choices,
+        default=TipoDescuento.PORCENTAJE,
+    )
+    valor_descuento = models.DecimalField(max_digits=12, decimal_places=2)
+    sede = models.ForeignKey(
+        Sede,
+        db_column="id_sede",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="promociones",
+    )
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    cupo_maximo_diario = models.PositiveIntegerField()
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "promocion"
+        ordering = ["-creado_en", "nombre"]
+
+    def esta_vigente(self, fecha=None) -> bool:
+        fecha_ref = fecha or timezone.localdate()
+        return self.activo and self.fecha_inicio <= fecha_ref <= self.fecha_fin
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
+
+
+class UsoPromocion(models.Model):
+    """Registro de usos diarios de promociones para controlar el cupo diario (HU-E10)."""
+
+    promocion = models.ForeignKey(
+        Promocion,
+        on_delete=models.CASCADE,
+        related_name="usos",
+    )
+    pedido = models.OneToOneField(
+        Pedido,
+        db_column="id_pedido",
+        on_delete=models.CASCADE,
+        related_name="uso_promocion",
+    )
+    cliente = models.ForeignKey(
+        Cliente,
+        db_column="id_cliente",
+        on_delete=models.PROTECT,
+        related_name="usos_promociones",
+    )
+    fecha_uso = models.DateField(default=timezone.localdate)
+    descuento_aplicado = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "uso_promocion"
+        ordering = ["-creado_en"]
+        indexes = [
+            models.Index(
+                fields=["promocion", "fecha_uso"],
+                name="idx_uso_promo_fecha",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.promocion.codigo} en Pedido #{self.pedido_id} ({self.fecha_uso})"

@@ -26,7 +26,18 @@ from .views import (
     TeamMemberListCreateView,
     TeamMemberAuditListView,
     CustomTokenObtainPairView,
-    
+    HealthCheckView,
+)
+from .capacity_views import (
+    BranchCapacityStatusView,
+    CapacityLimitDetailView,
+    CapacityLimitListCreateView,
+)
+from .promotion_views import (
+    ManagedPromotionDetailView,
+    ManagedPromotionListCreateView,
+    PromotionValidateView,
+    PublicPromotionListView,
 )
 from .kitchen_views import KitchenOrderQueueView
 from .order_status_views import OrderStatusUpdateView
@@ -55,6 +66,7 @@ from .delivery_views import (
 )
 
 urlpatterns = [
+    path("health/", HealthCheckView.as_view(), name="health-check"),
     path("auth/login/", CustomTokenObtainPairView.as_view(), name="login"),
     path("auth/login", CustomTokenObtainPairView.as_view(), name="login-no-slash"),
     path("auth/register/", RegisterView.as_view(), name="register"),
@@ -68,6 +80,13 @@ urlpatterns = [
     path("customers/", CustomerListView.as_view(), name="customers"),
     path("branches/", BranchListView.as_view(), name="branches"),
     path("branches/<int:pk>/horario/", SedeHorarioView.as_view(), name="branch-schedule"),
+    path("branches/<int:pk>/capacity/", BranchCapacityStatusView.as_view(), name="branch-capacity"),
+    path("management/capacity-limits/", CapacityLimitListCreateView.as_view(), name="capacity-limits"),
+    path("management/capacity-limits/<int:pk>/", CapacityLimitDetailView.as_view(), name="capacity-limit-detail"),
+    path("promotions/", PublicPromotionListView.as_view(), name="public-promotions"),
+    path("promotions/validate/", PromotionValidateView.as_view(), name="promotion-validate"),
+    path("management/promotions/", ManagedPromotionListCreateView.as_view(), name="managed-promotions"),
+    path("management/promotions/<int:pk>/", ManagedPromotionDetailView.as_view(), name="managed-promotion-detail"),
     path("categories/", PublicCategoryListView.as_view(), name="categories"),
     path("products/", PublicProductListView.as_view(), name="products"),
     path("management/branches/", ManagedBranchListView.as_view(), name="managed-branches"),
