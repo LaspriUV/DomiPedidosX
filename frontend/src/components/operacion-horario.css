@@ -55,6 +55,41 @@
   gap: 14px;
 }
 
+.operator-hours-days {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #dce2ea;
+  border-radius: 8px;
+}
+
+.operator-hours-days legend {
+  padding: 0 5px;
+  color: #172a42;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.operator-hours-day-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+
+.operator-hours-form .operator-hours-day-options label,
+.operator-hours-form .operator-hours-active {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.operator-hours-form .operator-hours-day-options input,
+.operator-hours-form .operator-hours-active input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+}
+
 .operator-hours-help {
   margin: 0;
 }

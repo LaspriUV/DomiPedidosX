@@ -181,6 +181,8 @@ class SedeSerializer(serializers.ModelSerializer):
             "nombre_sede",
             "barrio_sede",
             "direccion",
+            "activa",
+            "dias_atencion",
             "horario_atencion_apertura",
             "horario_atencion_cierre",
         ]
@@ -188,12 +190,18 @@ class SedeSerializer(serializers.ModelSerializer):
 
 class SedeHorarioSerializer(serializers.ModelSerializer):
     esta_abierta = serializers.SerializerMethodField()
+    dias_atencion = serializers.ListField(
+        child=serializers.IntegerField(min_value=0, max_value=6),
+        allow_empty=False,
+    )
 
     class Meta:
         model = Sede
         fields = [
             "id_sede",
             "nombre_sede",
+            "activa",
+            "dias_atencion",
             "horario_atencion_apertura",
             "horario_atencion_cierre",
             "esta_abierta",
@@ -202,6 +210,13 @@ class SedeHorarioSerializer(serializers.ModelSerializer):
 
     def get_esta_abierta(self, obj) -> bool:
         return obj.esta_en_horario()
+
+    def validate_dias_atencion(self, value):
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError(
+                "No repitas un día de la semana."
+            )
+        return sorted(value)
 
     def validate(self, data):
         apertura = data.get(

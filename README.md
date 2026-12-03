@@ -10,6 +10,7 @@ Entrega de **A4, A6, B4, B5, B6 y B8**, con las dependencias necesarias para eje
 
 Documentación de consulta:
 
+- [Guía para desplegar frontend y backend en Vercel](docs/despliegue_vercel.md).
 - [Inventario exacto de archivos nuevos y modificados](docs/archivos_sprint1.csv).
 - [Contratos de API, datos y migraciones](docs/contratos_sprint1.md).
 - [Resultados y criterios comprobados](docs/verificacion_sprint1.md).

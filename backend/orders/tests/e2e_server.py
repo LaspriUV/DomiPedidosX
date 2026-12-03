@@ -38,7 +38,8 @@ def serve():
     branch = Sede.objects.first()
     branch.horario_atencion_apertura = time(0, 0)
     branch.horario_atencion_cierre = time(23, 59)
-    branch.save(update_fields=['horario_atencion_apertura', 'horario_atencion_cierre'])
+    branch.dias_atencion = list(range(7))
+    branch.save(update_fields=['horario_atencion_apertura', 'horario_atencion_cierre', 'dias_atencion'])
     operator = User.objects.create_user('operador', 'operador@example.org', 'ClavePrueba-489!', is_staff=True)
     PerfilPersonal.objects.create(usuario=operator, rol='operator', sede=branch)
     for index, email in enumerate(['cliente@example.org', 'reset@example.org']):

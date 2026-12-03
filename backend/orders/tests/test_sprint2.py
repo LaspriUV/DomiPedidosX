@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -38,6 +38,7 @@ class Sprint2WilliamTests(APITestCase):
             barrio_sede="Granada",
             ciudad=self.ciudad,
             direccion="Av 9 # 10-20",
+            dias_atencion=list(range(7)),
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
         )
@@ -46,6 +47,7 @@ class Sprint2WilliamTests(APITestCase):
             barrio_sede="Ciudad Jardín",
             ciudad=self.ciudad,
             direccion="Cra 100 # 15-30",
+            dias_atencion=list(range(7)),
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
         )
@@ -379,14 +381,25 @@ class Sprint2WilliamTests(APITestCase):
         horario = self.client.patch(
             f"/api/branches/{self.sede_norte.pk}/horario/",
             {
+                "activa": False,
+                "dias_atencion": [2, 3, 4, 5, 6],
                 "horario_atencion_apertura": "16:00",
                 "horario_atencion_cierre": "01:00",
             },
             format="json",
         )
         self.assertEqual(horario.status_code, status.HTTP_200_OK)
+        self.assertFalse(horario.data["activa"])
+        self.assertEqual(horario.data["dias_atencion"], [2, 3, 4, 5, 6])
         self.assertEqual(horario.data["horario_atencion_apertura"], "16:00:00")
         self.assertEqual(horario.data["horario_atencion_cierre"], "01:00:00")
+
+        dias_invalidos = self.client.patch(
+            f"/api/branches/{self.sede_norte.pk}/horario/",
+            {"dias_atencion": []},
+            format="json",
+        )
+        self.assertEqual(dias_invalidos.status_code, status.HTTP_400_BAD_REQUEST)
 
         otra_sede = self.client.patch(
             f"/api/branches/{self.sede_sur.pk}/horario/",
@@ -430,6 +443,41 @@ class Sprint2WilliamTests(APITestCase):
         )
         self.assertEqual(carrito.status_code, status.HTTP_400_BAD_REQUEST)
 
+        pedido = self.client.post(
+            "/api/orders/",
+            {
+                "sede": self.sede_norte.pk,
+                "direccion_entrega": "Calle 10 # 20-30",
+                "items": [{"producto_id": self.pizza.pk, "cantidad": 1}],
+            },
+            format="json",
+        )
+        self.assertEqual(pedido.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_dias_y_estado_de_sede_controlan_apertura_y_acceso_publico(self):
+        self.sede_norte.dias_atencion = [2]
+        self.sede_norte.save(update_fields=["dias_atencion"])
+        self.assertTrue(self.sede_norte.esta_en_horario(datetime(2026, 6, 3, 20, 0)))
+        self.assertFalse(self.sede_norte.esta_en_horario(datetime(2026, 6, 2, 20, 0)))
+
+        self.sede_norte.activa = False
+        self.sede_norte.save(update_fields=["activa"])
+        self.assertFalse(self.sede_norte.esta_en_horario(datetime(2026, 6, 3, 20, 0)))
+
+        self.client.force_authenticate(user=self.operador_norte)
+        gestion = self.client.get("/api/management/branches/")
+        self.assertEqual(gestion.status_code, status.HTTP_200_OK)
+        self.assertIn(self.sede_norte.pk, [sede["id_sede"] for sede in gestion.data])
+        self.assertNotIn(
+            self.sede_norte.pk,
+            [sede["id_sede"] for sede in self.client.get("/api/branches/").data],
+        )
+        self.assertEqual(
+            self.client.get(f"/api/products/?sede={self.sede_norte.pk}").data,
+            [],
+        )
+
+        self.client.force_authenticate(user=self.cliente_user)
         pedido = self.client.post(
             "/api/orders/",
             {

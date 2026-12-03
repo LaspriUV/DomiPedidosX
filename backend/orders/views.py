@@ -199,9 +199,15 @@ class MeView(APIView):
 
     def get(self, request):
         user = request.user
+        sede_id = branch_of(user)
+        sede_nombre = (
+            Sede.objects.filter(pk=sede_id).values_list("nombre_sede", flat=True).first()
+            if sede_id
+            else None
+        )
         data = {
             "id": user.id, "email": user.email, "username": user.username,
-            "role": role_of(user), "sede": branch_of(user),
+            "role": role_of(user), "sede": sede_id, "sede_nombre": sede_nombre,
             "can_manage_menu": role_of(user) in {"operator", "admin"},
         }
         try:
@@ -246,7 +252,7 @@ class MeView(APIView):
 class BranchListView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = SedeSerializer
-    queryset = Sede.objects.all()
+    queryset = Sede.objects.filter(activa=True)
 
 
 class SedeHorarioView(generics.RetrieveUpdateAPIView):

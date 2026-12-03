@@ -18,9 +18,11 @@ class Sprint1Tests(TestCase):
         dep = Departamento.objects.create(nombre_departamento='Prueba')
         city = Ciudad.objects.create(nombre_ciudad='Prueba', departamento=dep)
         cls.branch = Sede.objects.create(nombre_sede='Centro', barrio_sede='Centro', ciudad=city,
-            direccion='Calle 1', horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
+            direccion='Calle 1', dias_atencion=list(range(7)),
+            horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
         cls.other = Sede.objects.create(nombre_sede='Norte', barrio_sede='Norte', ciudad=city,
-            direccion='Calle 2', horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
+            direccion='Calle 2', dias_atencion=list(range(7)),
+            horario_atencion_apertura='00:00', horario_atencion_cierre='23:59')
         cls.category = Categoria.objects.create(nombre='Comida', sede=cls.branch, descripcion='Comidas de Centro')
         cls.inactive_category = Categoria.objects.create(nombre='Retirada', sede=cls.branch, activo=False)
         cls.other_category = Categoria.objects.create(nombre='Comida', sede=cls.other, descripcion='Comidas de Norte')
@@ -258,7 +260,9 @@ class Sprint1Tests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['user']['role'], 'operator')
         public.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["access"]}')
-        self.assertEqual(public.get('/api/me/').data['sede'], self.branch.pk)
+        perfil = public.get('/api/me/').data
+        self.assertEqual(perfil['sede'], self.branch.pk)
+        self.assertEqual(perfil['sede_nombre'], self.branch.nombre_sede)
         self.operator.is_active = False; self.operator.save()
         self.assertEqual(public.get('/api/me/').status_code, 401)
 

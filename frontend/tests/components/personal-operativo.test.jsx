@@ -7,8 +7,8 @@ import { api } from '../../src/api.js'
 
 vi.mock('../../src/api.js', () => ({ api: vi.fn() }))
 
-const userCocina = { username: 'cocina', role: 'kitchen', sede: 1 }
-const userRepartidor = { username: 'repartidor', role: 'courier', sede: 1 }
+const userCocina = { username: 'cocina', role: 'kitchen', sede: 1, sede_nombre: 'Centro' }
+const userRepartidor = { username: 'repartidor', role: 'courier', sede: 1, sede_nombre: 'Centro' }
 
 beforeEach(() => vi.resetAllMocks())
 afterEach(() => vi.restoreAllMocks())
@@ -92,6 +92,10 @@ it('el repartidor acepta un pedido En Camino y confirma la entrega antes de cerr
 
   const persona = userEvent.setup()
   render(<PedidosRepartidor user={userRepartidor} onLogout={vi.fn()} />)
+  expect(screen.getByText('Repartidor · Centro')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Detalle del pedido' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Ruta y navegación' })).not.toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Entregas asignadas' })).toBeInTheDocument()
   await persona.click(await screen.findByRole('button', { name: 'Aceptar pedido' }))
   expect(api).toHaveBeenCalledWith('/repartidor/pedidos/48/aceptar/', { method: 'POST' })
   expect(await screen.findByRole('button', { name: 'Marcar entregado' })).toBeInTheDocument()

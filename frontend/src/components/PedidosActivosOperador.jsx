@@ -6,7 +6,7 @@ function numeroPedido(id) {
   return `DX-${String(id).padStart(4, '0')}`
 }
 
-export default function PedidosActivosOperador() {
+export default function PedidosActivosOperador({ user, sedeSeleccionada = '' }) {
   const [pedidos, setPedidos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
@@ -19,7 +19,10 @@ export default function PedidosActivosOperador() {
     solicitudActiva.current = true
     if (manual) setCargando(true)
     try {
-      const respuesta = await api('/management/orders/')
+      const filtroSede = sedeSeleccionada
+        ? `?sede=${encodeURIComponent(sedeSeleccionada)}`
+        : ''
+      const respuesta = await api(`/management/orders/${filtroSede}`)
       if (!Array.isArray(respuesta)) {
         throw new Error('El servidor devolvió una lista de pedidos inválida.')
       }
@@ -31,7 +34,7 @@ export default function PedidosActivosOperador() {
       setCargando(false)
       solicitudActiva.current = false
     }
-  }, [])
+  }, [sedeSeleccionada])
 
   useEffect(() => {
     cargarPedidos(true)
@@ -88,7 +91,11 @@ export default function PedidosActivosOperador() {
       <div className="operator-orders-heading">
         <div>
           <h2 id="operator-orders-title">Pedidos activos</h2>
-          <p>Solo puedes cancelar mientras siga pendiente; confirma la recogida de mostrador al entregar el pedido.</p>
+          <p>
+            {user?.role === 'admin'
+              ? 'Consulta los pedidos activos de todas las sedes o filtra por una sede.'
+              : 'Solo puedes cancelar mientras siga pendiente; confirma la recogida de mostrador al entregar el pedido.'}
+          </p>
         </div>
         <button
           className="ops-button ops-button-secondary"
@@ -106,7 +113,11 @@ export default function PedidosActivosOperador() {
       {cargando && pedidos.length === 0 ? (
         <p className="courier-empty">Cargando pedidos…</p>
       ) : pedidos.length === 0 ? (
-        <p className="courier-empty">No hay pedidos activos en tu sede.</p>
+        <p className="courier-empty">
+          {user?.role === 'admin'
+            ? 'No hay pedidos activos para el filtro seleccionado.'
+            : 'No hay pedidos activos en tu sede.'}
+        </p>
       ) : (
         <div className="operator-orders-list">
           {pedidos.map(pedido => (
@@ -115,6 +126,7 @@ export default function PedidosActivosOperador() {
                 <h3>{numeroPedido(pedido.id_pedido)}</h3>
                 <span className="ops-status">{pedido.estado_pedido}</span>
               </div>
+              {user?.role === 'admin' && <p><strong>Sede:</strong> {pedido.sede_nombre}</p>}
               <p>
                 {pedido.cliente_final ? 'CLIENTE-FINAL · ' : ''}
                 {pedido.cliente_nombre || `Cliente #${pedido.cliente}`} · {' '}
@@ -126,7 +138,7 @@ export default function PedidosActivosOperador() {
                   <li key={linea.id_linea}>{linea.cantidad} × {linea.nombre_producto}</li>
                 ))}
               </ul>
-              {pedido.estado_pedido === 'Pendiente' ? (
+              {user?.role === 'operator' && pedido.estado_pedido === 'Pendiente' ? (
                 <button
                   className="ops-button ops-button-primary operator-order-action"
                   type="button"
@@ -135,7 +147,7 @@ export default function PedidosActivosOperador() {
                 >
                   {pedidoOcupado === pedido.id_pedido ? 'Cancelando…' : 'Cancelar pedido'}
                 </button>
-              ) : pedido.estado_pedido === 'En Camino' && pedido.modalidad === 'mostrador' ? (
+              ) : user?.role === 'operator' && pedido.estado_pedido === 'En Camino' && pedido.modalidad === 'mostrador' ? (
                 <button
                   className="ops-button ops-button-primary operator-order-action"
                   type="button"
@@ -144,11 +156,11 @@ export default function PedidosActivosOperador() {
                 >
                   {pedidoOcupado === pedido.id_pedido ? 'Confirmando…' : 'Confirmar recogida'}
                 </button>
-              ) : (
+              ) : user?.role === 'operator' ? (
                 <p className="operator-cancel-note">
                   Cocina ya inició el flujo; este pedido no se puede cancelar.
                 </p>
-              )}
+              ) : null}
             </article>
           ))}
         </div>

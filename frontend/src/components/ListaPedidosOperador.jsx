@@ -17,7 +17,7 @@ function fechaPedido(valor) {
   return Number.isNaN(fecha.getTime()) ? valor : fecha.toLocaleString()
 }
 
-export default function ListaPedidosOperador() {
+export default function ListaPedidosOperador({ user, sedeSeleccionada = '' }) {
   const [pedidos, setPedidos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
@@ -28,7 +28,9 @@ export default function ListaPedidosOperador() {
     solicitudActiva.current = true
     setCargando(true)
     try {
-      const respuesta = await api('/management/orders/?todos=true')
+      const query = new URLSearchParams({ todos: 'true' })
+      if (sedeSeleccionada) query.set('sede', sedeSeleccionada)
+      const respuesta = await api(`/management/orders/?${query}`)
       if (!Array.isArray(respuesta)) {
         throw new Error('El servidor devolvió una lista de pedidos inválida.')
       }
@@ -40,7 +42,7 @@ export default function ListaPedidosOperador() {
       setCargando(false)
       solicitudActiva.current = false
     }
-  }, [])
+  }, [sedeSeleccionada])
 
   useEffect(() => {
     cargarPedidos()
@@ -51,7 +53,11 @@ export default function ListaPedidosOperador() {
       <div className="operator-orders-heading">
         <div>
           <h2 id="operator-history-title">Lista de pedidos</h2>
-          <p>Todos los pedidos asociados a la sede, incluidos los entregados y cancelados.</p>
+          <p>
+            {user?.role === 'admin'
+              ? 'Pedidos de todas las sedes o de la sede seleccionada, incluidos los entregados y cancelados.'
+              : 'Todos los pedidos asociados a la sede, incluidos los entregados y cancelados.'}
+          </p>
         </div>
         <button
           className="ops-button ops-button-secondary"
@@ -67,7 +73,11 @@ export default function ListaPedidosOperador() {
       {cargando && pedidos.length === 0 ? (
         <p className="courier-empty">Cargando pedidos…</p>
       ) : pedidos.length === 0 ? (
-        <p className="courier-empty">No hay pedidos registrados para tu sede.</p>
+        <p className="courier-empty">
+          {user?.role === 'admin'
+            ? 'No hay pedidos registrados para el filtro seleccionado.'
+            : 'No hay pedidos registrados para tu sede.'}
+        </p>
       ) : (
         <div className="operator-orders-list">
           {pedidos.map(pedido => (
@@ -76,6 +86,7 @@ export default function ListaPedidosOperador() {
                 <h3>{numeroPedido(pedido.id_pedido)}</h3>
                 <span className="ops-status">{pedido.estado_pedido}</span>
               </div>
+              {user?.role === 'admin' && <p><strong>Sede:</strong> {pedido.sede_nombre}</p>}
               <div className="operator-history-meta">
                 <span><strong>Cliente:</strong> {pedido.cliente_final ? 'CLIENTE-FINAL · ' : ''}{pedido.cliente_nombre || `Cliente #${pedido.cliente}`}</span>
                 {pedido.telefono_cliente && <span><strong>Teléfono:</strong> {pedido.telefono_cliente}</span>}
@@ -95,6 +106,20 @@ export default function ListaPedidosOperador() {
               </ul>
               {pedido.notas_cliente && (
                 <p><strong>Notas:</strong> {pedido.notas_cliente}</p>
+              )}
+              {pedido.calificacion_repartidor != null && (
+                <p>
+                  <strong>Calificación del repartidor:</strong>{' '}
+                  {'★'.repeat(pedido.calificacion_repartidor)}
+                  {'☆'.repeat(5 - pedido.calificacion_repartidor)}
+                  {' '}({pedido.calificacion_repartidor}/5)
+                </p>
+              )}
+              {pedido.observacion_repartidor && (
+                <p className="operator-courier-observation">
+                  <strong>Observaciones sobre el servicio de entrega:</strong>{' '}
+                  {pedido.observacion_repartidor}
+                </p>
               )}
             </article>
           ))}

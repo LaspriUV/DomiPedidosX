@@ -86,14 +86,10 @@ const RegistroCliente = ({ form, update, error, busy, onSubmit, onBackToLogin })
           <p className="field-hint">Mínimo 8 caracteres, una mayúscula y un número.</p>
           <div className="registration-address">
             <h3>¿Dónde te llevamos tu pizza?</h3>
-            <p>Dirección georreferenciada obligatoria. Confirma el punto en el mapa.</p>
-            <label>Buscar dirección *
+            <p>Indica la dirección donde quieres recibir tus pedidos.</p>
+            <label>Dirección de entrega *
               <input name="delivery_address" value={form.delivery_address} onChange={update} placeholder="Calle 85 # 15-20, Bogotá" autoComplete="street-address" required />
             </label>
-            <div className="address-map" role="img" aria-label="Mapa para confirmar la ubicación de entrega">
-              <span className="map-pin">●</span>
-              <span className="map-label">Confirma tu ubicación</span>
-            </div>
             <label>Referencia o complemento <span className="optional">· Opcional</span>
               <input name="address_reference" value={form.address_reference} onChange={update} placeholder="Apartamento, casa, punto de referencia..." />
             </label>

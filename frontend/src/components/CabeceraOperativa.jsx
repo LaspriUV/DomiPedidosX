@@ -11,7 +11,7 @@ export default function CabeceraOperativa({ user, onLogout }) {
       <div className="ops-identity">
         <span>{user.username || user.email}</span>
         <small>
-          {roleLabel(user.role)} · {user.sede ? `Sede ${user.sede}` : 'Sin sede asignada'}
+          {roleLabel(user.role)} · {user.sede ? user.sede_nombre || 'Sede asignada' : 'Sin sede asignada'}
         </small>
       </div>
       <button className="ops-logout" type="button" onClick={onLogout}>

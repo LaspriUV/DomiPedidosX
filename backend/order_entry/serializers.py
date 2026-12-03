@@ -4,11 +4,21 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
-from orders.models import Cliente
+from orders.models import Cliente, Pedido
 from orders.permissions import branch_of
 from orders.serializers import DetallePedidoSerializer, PedidoCreateSerializer, PedidoSerializer
 
 from .models import CLIENTE_FINAL_CORREO, RegistroPedido
+
+
+class CalificacionRepartidorSerializer(serializers.Serializer):
+    calificacion_repartidor = serializers.IntegerField(min_value=1, max_value=5)
+    observacion_repartidor = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
 
 
 class LineaPedidoDetalleSerializer(DetallePedidoSerializer):
@@ -20,6 +30,9 @@ class LineaPedidoDetalleSerializer(DetallePedidoSerializer):
 
 class PedidoDetalleSerializer(PedidoSerializer):
     detalles = LineaPedidoDetalleSerializer(many=True, read_only=True)
+    calificacion_repartidor = serializers.IntegerField(read_only=True, allow_null=True)
+    observacion_repartidor = serializers.CharField(read_only=True)
+    puede_calificar_repartidor = serializers.SerializerMethodField()
     operador_creador = serializers.IntegerField(source="registro_entrada.operador_creador_id", read_only=True, default=None)
     modalidad = serializers.CharField(source="registro_entrada.modalidad", read_only=True, default=None)
     metodo_pago = serializers.CharField(source="registro_entrada.metodo_pago", read_only=True, default=None)
@@ -32,11 +45,21 @@ class PedidoDetalleSerializer(PedidoSerializer):
     class Meta(PedidoSerializer.Meta):
         fields = [
             *PedidoSerializer.Meta.fields,
+            "calificacion_repartidor",
+            "observacion_repartidor",
+            "puede_calificar_repartidor",
             "operador_creador",
             "modalidad",
             "metodo_pago",
             "cliente_final",
         ]
+
+    def get_puede_calificar_repartidor(self, pedido):
+        return (
+            pedido.estado_pedido == Pedido.Estado.ENTREGADO
+            and pedido.repartidor_id is not None
+            and pedido.calificacion_repartidor is None
+        )
 
 
 class PedidoPersonalSerializer(PedidoDetalleSerializer):

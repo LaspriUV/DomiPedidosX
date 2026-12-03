@@ -28,7 +28,7 @@ for (const [device, width, height] of [['móvil', 360, 780], ['tableta', 768, 10
     await button(/Mis pedidos/).click()
     await expect(page.getByRole('heading', { name: 'Mis pedidos', exact: true })).toBeVisible()
     await button('Volver al menú').click()
-    await button(/Mi pedido$/i).click()
+    await button(/Menú$/i).click()
     await button('Continuar pedido').click()
     const review = page.getByRole('dialog')
     await expect(review).toContainText('Sin azúcar')
