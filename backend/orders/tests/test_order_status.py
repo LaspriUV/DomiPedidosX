@@ -190,6 +190,13 @@ class OrderStatusTransitionTests(APITestCase):
         self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
         self.pedido.repartidor = repartidor
         self.pedido.save(update_fields=["estado_pedido", "repartidor"])
+        HistorialEstadoPedido.objects.create(
+            pedido=self.pedido,
+            estado_anterior=Pedido.Estado.PREPARANDO,
+            estado_nuevo=Pedido.Estado.EN_CAMINO,
+            usuario=self.kitchen_user,
+            rol_usuario="kitchen",
+        )
 
         self.client.force_authenticate(user=self.courier_user)
 
@@ -214,7 +221,7 @@ class OrderStatusTransitionTests(APITestCase):
         self.assertIsNotNone(ultimo_historial)
         self.assertEqual(ultimo_historial.rol_usuario, "courier")
         self.assertEqual(ultimo_historial.usuario_id, self.courier_user.id)
-
+        
     def test_courier_cannot_deliver_without_accepting_order(self):
         self.pedido.estado_pedido = Pedido.Estado.EN_CAMINO
         self.pedido.save(update_fields=["estado_pedido"])

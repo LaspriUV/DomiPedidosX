@@ -1,6 +1,6 @@
 """Pruebas funcionales end-to-end de los flujos principales del backend (HU-H3)."""
 
-from datetime import time, timedelta
+from datetime import time, timedelta, datetime
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -44,17 +44,19 @@ class FunctionalFlowsTests(APITestCase):
             barrio_sede="Granada",
             ciudad=self.ciudad,
             direccion="Av 9 # 10-10",
+            dias_atencion=[0, 1, 2, 3, 4, 5, 6],
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
-        )
+)
         self.sede_b = Sede.objects.create(
             nombre_sede="Sede Alterna",
             barrio_sede="San Fernando",
             ciudad=self.ciudad,
             direccion="Calle 5 # 30-15",
+            dias_atencion=[0, 1, 2, 3, 4, 5, 6],
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
-        )
+)
 
         self.cat_a = Categoria.objects.create(
             nombre="Pizzas", descripcion="Pizzas al horno", sede=self.sede_a
@@ -333,9 +335,9 @@ class FunctionalFlowsTests(APITestCase):
         self.client.force_authenticate(user=None)
         self._registrar_y_autenticar_cliente("cap@domi.test", "11223344")
 
-        with patch("orders.capacity_service.timezone.localtime") as mock_time:
-            mock_time.return_value.time.return_value = time(12, 30)
+        fecha_prueba = timezone.make_aware(datetime(2026, 12, 3, 12, 30))
 
+        with patch("django.utils.timezone.localtime", return_value=fecha_prueba):
             # Primer pedido llena Sede A
             p1 = self.client.post(
                 "/api/orders/",
@@ -373,7 +375,7 @@ class FunctionalFlowsTests(APITestCase):
                 format="json",
             )
             self.assertEqual(p3.status_code, status.HTTP_201_CREATED)
-
+            
     def test_flujo_operador_gestion_sede_catalogo_y_pedido_mostrador(self):
         # 1. Admin registra un nuevo trabajador (HU-A9) y actualiza horario de sede (HU-E8)
         self.client.force_authenticate(user=self.admin)

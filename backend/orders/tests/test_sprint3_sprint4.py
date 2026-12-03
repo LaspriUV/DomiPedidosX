@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, time, timedelta, datetime
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -44,17 +44,19 @@ class BaseSprint34TestCase(APITestCase):
             barrio_sede="Granada",
             ciudad=self.ciudad,
             direccion="Av 9N # 10-20",
+            dias_atencion=[0, 1, 2, 3, 4, 5, 6],
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
-        )
+)
         self.sede_sur = Sede.objects.create(
             nombre_sede="Sede Sur",
             barrio_sede="Ciudad Jardín",
             ciudad=self.ciudad,
             direccion="Cra 100 # 15-30",
+            dias_atencion=[0, 1, 2, 3, 4, 5, 6],
             horario_atencion_apertura=time(0, 0),
             horario_atencion_cierre=time(23, 59),
-        )
+)
 
         self.cat_norte = Categoria.objects.create(
             nombre="Pizzas", descripcion="Pizzas artesanales", sede=self.sede_norte
@@ -319,9 +321,10 @@ class BloqueoCapacidadYAlternativasTests(BaseSprint34TestCase):
             "items": [{"producto_id": self.pizza.pk, "cantidad": 1}],
         }
 
+        fecha_prueba = timezone.make_aware(datetime(2026, 12, 3, 13, 0))
+
         # Primer pedido: entra dentro del tope (1/1)
-        with patch("orders.capacity_service.timezone.localtime") as mock_time:
-            mock_time.return_value.time.return_value = time(13, 0)
+        with patch("django.utils.timezone.localtime", return_value=fecha_prueba):
             resp_ok = self.client.post("/api/orders/", payload, format="json")
             self.assertEqual(resp_ok.status_code, status.HTTP_201_CREATED, resp_ok.data)
             pedido_id = resp_ok.data["id_pedido"]
@@ -361,7 +364,6 @@ class BloqueoCapacidadYAlternativasTests(BaseSprint34TestCase):
 
             resp_liberado = self.client.post("/api/orders/", payload, format="json")
             self.assertEqual(resp_liberado.status_code, status.HTTP_201_CREATED)
-
 
 class CorreoCambioEstadoTests(BaseSprint34TestCase):
     """Pruebas unitarias para HU-G2: Correo automático al cambiar estado a Preparando o Entregado."""

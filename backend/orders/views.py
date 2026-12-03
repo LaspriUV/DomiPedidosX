@@ -580,6 +580,7 @@ class CustomerListView(APIView):
 
 
 class TeamMemberListCreateView(APIView):
+    serializer_class = TeamMemberStatusSerializer
     permission_classes = [IsAdministrator]
 
     def get(self, request):
