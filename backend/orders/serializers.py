@@ -253,6 +253,7 @@ class DetallePedidoSerializer(serializers.ModelSerializer):
 
 class PedidoSerializer(serializers.ModelSerializer):
     detalles = DetallePedidoSerializer(many=True, read_only=True)
+    promocion_aplicada = serializers.SerializerMethodField()
 
     class Meta:
         model = Pedido
@@ -266,8 +267,19 @@ class PedidoSerializer(serializers.ModelSerializer):
             "fecha_hora_pedido",
             "tiempo_estimado_entrega",
             "detalles",
+            "promocion_aplicada",
         ]
         read_only_fields = fields
+
+    def get_promocion_aplicada(self, obj):
+        uso = getattr(obj, "uso_promocion", None)
+        if uso is None:
+            return None
+        return {
+            "codigo": uso.promocion.codigo,
+            "nombre": uso.promocion.nombre,
+            "descuento_aplicado": f"{uso.descuento_aplicado:.2f}",
+        }
 
 
 # Serializadores para la cola de pedidos de cocina
@@ -330,6 +342,9 @@ class PedidoCreateSerializer(serializers.Serializer):
     notas_cliente = serializers.CharField(
         max_length=500, required=False, allow_blank=True
     )
+    codigo_promocion = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, default=""
+    )
     items = LineaPedidoEntradaSerializer(many=True, allow_empty=False)
 
     def cliente_del_pedido(self, validated_data):
@@ -349,13 +364,23 @@ class PedidoCreateSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        from .capacity_service import validar_capacidad_o_bloquear
+        from .promotions_service import (
+            registrar_uso_promocion,
+            validar_promocion_para_pedido,
+        )
+
         sede = Sede.objects.select_for_update().get(pk=validated_data["sede"].pk)
         if not sede.esta_en_horario():
             raise serializers.ValidationError(
                 {"sede": "La sede está fuera de su horario de atención y no acepta pedidos."}
             )
+        # HU-E3: Bloquea nuevos pedidos si la sede alcanzó el tope de capacidad y sugiere alternativas.
+        validar_capacidad_o_bloquear(sede)
+
         validated_data["sede"] = sede
         items_data = validated_data.pop("items")
+        codigo_promocion = (validated_data.pop("codigo_promocion", "") or "").strip()
         cliente = self.cliente_del_pedido(validated_data)
         from .catalog_views import in_branch, public_products
 
@@ -391,8 +416,10 @@ class PedidoCreateSerializer(serializers.Serializer):
             .filter(sede=validated_data["sede"], producto_id__in=product_ids)
             .order_by("pk")
         }
+        subtotal_pedido = 0
         for item in items_data:
             producto = products[item["producto_id"]]
+            subtotal_pedido += producto.precio_venta * item["cantidad"]
             inv = inventarios.get(producto.pk)
             if inv is not None:
                 if not inv.activo or inv.cantidad_disponible <= 0:
@@ -414,6 +441,17 @@ class PedidoCreateSerializer(serializers.Serializer):
                         }
                     )
 
+        # HU-E10: Validar vigencia y cupo diario de promoción bajo bloqueo.
+        promocion_aplicada = None
+        descuento_promocion = 0
+        if codigo_promocion:
+            promocion_aplicada, descuento_promocion, _ = validar_promocion_para_pedido(
+                codigo=codigo_promocion,
+                sede=sede,
+                subtotal=subtotal_pedido,
+                lock=True,
+            )
+
         pedido = Pedido.objects.create(
             cliente=cliente,
             sede=validated_data["sede"],
@@ -433,6 +471,14 @@ class PedidoCreateSerializer(serializers.Serializer):
             if inv is not None:
                 inv.cantidad_disponible -= item["cantidad"]
                 inv.save(update_fields=["cantidad_disponible"])
+
+        if promocion_aplicada is not None:
+            registrar_uso_promocion(
+                promocion=promocion_aplicada,
+                pedido=pedido,
+                cliente=cliente,
+                descuento=descuento_promocion,
+            )
 
         return pedido
 

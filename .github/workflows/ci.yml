@@ -1,0 +1,93 @@
+name: CI — Verificación Backend y Frontend
+
+on:
+  push:
+    branches: [main, develop, "sprint-*"]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: domi_ci
+          POSTGRES_PASSWORD: domi_ci_password
+          POSTGRES_DB: domi_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Instalar dependencias del backend y coverage
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-production.txt coverage
+
+      - name: Verificar chequeos de Django y migraciones
+        working-directory: backend
+        env:
+          DOMI_TEST_DATABASE_URL: postgresql://domi_ci:domi_ci_password@127.0.0.1:5432/domi_ci?sslmode=disable
+          DATABASE_URL: postgresql://domi_ci:domi_ci_password@127.0.0.1:5432/domi_ci?sslmode=disable
+        run: |
+          python manage.py check --settings=config.test_settings
+          python manage.py makemigrations --check --dry-run --settings=config.test_settings
+
+      - name: Ejecutar pruebas unitarias y funcionales con cobertura
+        working-directory: backend
+        env:
+          DOMI_TEST_DATABASE_URL: postgresql://domi_ci:domi_ci_password@127.0.0.1:5432/domi_ci?sslmode=disable
+        run: |
+          coverage run --source=orders,order_entry manage.py test \
+            orders.tests.test_sprint2 \
+            orders.tests.test_sprint3_sprint4 \
+            orders.tests.test_functional_flows \
+            orders.tests.test_kitchen_queue \
+            orders.tests.test_inventory \
+            orders.tests.tests_delivery_assignment \
+            orders.tests.test_manejo_personal \
+            --settings=config.test_settings
+          coverage report --omit="*/migrations/*,*/tests/*,*/tests.py,*/management/*" --show-missing
+
+      - name: Verificar pruebas de migraciones de forma aislada
+        working-directory: backend
+        env:
+          DOMI_TEST_DATABASE_URL: postgresql://domi_ci:domi_ci_password@127.0.0.1:5432/domi_ci?sslmode=disable
+        run: |
+          python manage.py test orders.tests.test_migrations --settings=config.test_settings
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias y compilar producción
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
