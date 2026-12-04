@@ -6,13 +6,14 @@ import App from '../../src/App.jsx'
 import { api } from '../../src/api.js'
 vi.mock('../../src/api.js', () => ({ api: vi.fn(), clearSession: vi.fn(), getToken: () => null }))
 vi.mock('../../src/pages/IniciarSesion.jsx', () => ({ default: ({ onAuthenticated }) => <button onClick={onAuthenticated}>Entrar</button> }))
+vi.mock('../../src/pages/PanelAdministrativo.jsx', () => ({ default: () => <h1>Panel administrativo</h1> }))
 vi.mock('../../src/pages/GestionMenu.jsx', () => ({ default: () => <h1>Gestionar menú</h1> }))
 vi.mock('../../src/pages/MenuPromociones.jsx', () => ({ default: () => <h1>Menú del cliente</h1> }))
 beforeEach(() => { window.history.replaceState({}, '', '/login'); window.scrollTo = vi.fn(); vi.resetAllMocks() })
 it.each([
   ['customer', false, '/menu', 'Menú del cliente'],
   ['operator', true, '/gestion-menu', 'Gestionar menú'],
-  ['admin', true, '/gestion-menu', 'Gestionar menú'],
+  ['admin', true, '/administracion', 'Panel administrativo'],
   ['kitchen', false, '/personal', 'Tablero de cocina'],
   ['courier', false, '/personal', 'Pedidos asignados'],
   [null, false, '/personal', 'Cuenta sin asignación'],

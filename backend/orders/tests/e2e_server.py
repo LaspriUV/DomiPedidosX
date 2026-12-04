@@ -37,6 +37,7 @@ def serve():
     # Las sedes S3 están aisladas de los datos de los recorridos anteriores.
     os.environ['DOMI_DEMO_PASSWORD'] = 'ClavePrueba-489!'
     call_command('seed_sprint3_demo', verbosity=0)
+    call_command('seed_sprint4_demo', verbosity=0)
     User = get_user_model()
     branch = Sede.objects.first()
     branch.horario_atencion_apertura = time(0, 0)

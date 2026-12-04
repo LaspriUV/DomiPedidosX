@@ -1,5 +1,6 @@
 // Los permisos efectivos siempre los comprueba la API.
 export function homeFor(user) {
+  if (user.role === 'admin') return '/administracion'
   if (user.can_manage_menu) return '/gestion-menu'
   if (user.role === 'customer') return '/menu'
   return '/personal'

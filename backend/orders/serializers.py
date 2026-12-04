@@ -407,6 +407,7 @@ class PedidoCreateSerializer(UbicacionSerializer):
         validar_capacidad_o_bloquear(sede)
 
         validated_data["sede"] = sede
+        from service_rules.availability import validar_disponibilidad
         validar_disponibilidad(sede, validated_data)
         items_data = validated_data.pop("items")
         codigo_promocion = (validated_data.pop("codigo_promocion", "") or "").strip()
@@ -536,6 +537,10 @@ class PedidoCreateSerializer(UbicacionSerializer):
             tarifa_domicilio=cobertura["tarifa_domicilio"] or Decimal("0.00"),
             tiempo_estimado_minutos=cobertura["tiempo_estimado_minutos"],
         )
+        if validated_data.get("latitud_entrega") is not None and validated_data.get("longitud_entrega") is not None:
+            from service_rules.models import UbicacionEntrega
+            UbicacionEntrega.objects.create(pedido=pedido, latitud=validated_data["latitud_entrega"],
+                                           longitud=validated_data["longitud_entrega"])
 
         if latitud_entrega is not None and longitud_entrega is not None:
             from service_rules.models import UbicacionEntrega

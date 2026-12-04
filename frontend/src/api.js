@@ -33,7 +33,7 @@ async function refreshAccess() {
   }
   return refreshing
 }
-export async function api(path, { auth = true, retry = true, ...options } = {}) {
+export async function apiResponse(path, { auth = true, retry = true, ...options } = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
   if (auth && getToken()) headers.Authorization = `Bearer ${getToken()}`
   let response
@@ -43,17 +43,22 @@ export async function api(path, { auth = true, retry = true, ...options } = {}) 
     throw new ApiError('No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.', 0)
   }
   if (response.status === 401 && auth) {
-    if (retry && await refreshAccess()) return api(path, { ...options, auth, retry: false })
+    if (retry && await refreshAccess()) return apiResponse(path, { ...options, auth, retry: false })
     clearSession()
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('domi:session-expired'))
   }
-  const payload = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
+    const payload = await response.json().catch(() => null)
     const detail = payload?.detail || Object.entries(payload || {})
       .map(([field, messages]) => `${field}: ${Array.isArray(messages) ? messages.join(' ') : messages}`).join(' ')
     throw new ApiError(detail || 'No se pudo completar la solicitud.', response.status, payload || {})
   }
-  return payload
+  return response
+}
+
+export async function api(path, options = {}) {
+  const response = await apiResponse(path, options)
+  return response.status === 204 ? null : response.json().catch(() => null)
 }
 
 export async function getBranchCapacity(sedeId) {

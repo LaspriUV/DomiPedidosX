@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from order_entry.views import (
@@ -71,6 +71,7 @@ from .coverage_views import (
 )
 
 urlpatterns = [
+    path("", include("operations.urls")),
     path("health/", HealthCheckView.as_view(), name="health-check"),
     path("auth/login/", CustomTokenObtainPairView.as_view(), name="login"),
     path("auth/login", CustomTokenObtainPairView.as_view(), name="login-no-slash"),

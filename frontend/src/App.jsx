@@ -7,6 +7,7 @@ import RestablecerContrasena from './pages/RestablecerContrasena.jsx'
 import GestionMenu from './pages/GestionMenu.jsx'
 import GestionPersonal from './pages/GestionPersonal.jsx'
 import MenuPromociones from './pages/MenuPromociones.jsx'
+import PanelAdministrativo from './pages/PanelAdministrativo.jsx'
 import InicioPersonal from './pages/InicioPersonal.jsx'
 import GestionInventario from './pages/GestionInventario.jsx'
 import PanelOperador from './pages/PanelOperador.jsx'
@@ -212,6 +213,8 @@ export default function App() {
     content = <PedidosRepartidor user={user} onLogout={logout} />
   } else if (user.role !== 'customer' && !user.can_manage_menu) {
     content = <InicioPersonal user={user} onLogout={logout} />
+  } else if (isAdmin && path.startsWith('/administracion')) {
+    content = <PanelAdministrativo user={user} section={path.split('/')[2]} navigate={navigate} onLogout={logout} />
   } else if (customerOrders) {
     content = <PedidosCliente key={path} orderId={path.split('/')[2]} navigate={navigate} />
   } else if (path === '/mi-cuenta') {
@@ -260,6 +263,7 @@ export default function App() {
   } else if (user.can_manage_menu && path !== '/menu') {
     content = (
       <GestionMenu
+        onOpenAdmin={isAdmin ? () => navigate('/administracion') : undefined}
         onPreview={() => navigate('/menu')}
         onOpenInventory={() => navigate('/gestion-inventario')}
         onOpenOperator={() => navigate('/panel-operador')}

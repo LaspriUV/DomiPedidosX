@@ -4,7 +4,13 @@ from .models import ConfiguracionServicio, UbicacionEntrega, ZonaCobertura
 
 @admin.register(ConfiguracionServicio)
 class ConfiguracionServicioAdmin(admin.ModelAdmin):
-    list_display = ["sede", "validar_cobertura", "max_pedidos_activos"]
+    list_display = [
+        "sede",
+        "validar_cobertura",
+        "max_pedidos_activos",
+        "capacidad_cocina",
+        "minutos_reparto",
+    ]
     list_select_related = ["sede"]
 
 

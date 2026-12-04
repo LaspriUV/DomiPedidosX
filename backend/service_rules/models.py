@@ -8,6 +8,14 @@ from django.db import models
 class ConfiguracionServicio(models.Model):
     sede = models.OneToOneField("orders.Sede", on_delete=models.CASCADE, related_name="servicio")
     validar_cobertura = models.BooleanField(default=False)
+    capacidad_cocina = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Pedidos simultáneos en cocina (pendientes + preparando). Vacío: sin configurar; cero: sin capacidad.",
+    )
+    minutos_reparto = models.PositiveSmallIntegerField(
+        default=15, validators=[MinValueValidator(1), MaxValueValidator(240)],
+        help_text="Minutos orientativos de reparto cuando el pedido aún no tiene una ETA calculada.",
+    )
     max_pedidos_activos = models.PositiveIntegerField(
         null=True, blank=True,
         help_text="Vacío: sin límite. Cero: sede sin capacidad. Cuenta pedidos no entregados ni cancelados.",

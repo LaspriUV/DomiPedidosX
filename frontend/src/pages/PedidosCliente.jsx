@@ -4,6 +4,8 @@ import DialogoPedido from '../components/DialogoPedido.jsx'
 import { importeLinea } from '../utils/carrito.js'
 import { money } from '../utils/productos.js'
 import '../pedidos-cliente.css'
+import SeguimientoPedido from '../components/SeguimientoPedido.jsx'
+import useSeguimientoPedido from '../hooks/useSeguimientoPedido.js'
 
 const estadoVisible = estado => estado === 'Pendiente' ? 'Recibido' : estado
 const fechaPedido = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
@@ -11,7 +13,11 @@ const importe = linea => Number(linea.subtotal_linea ?? importeLinea(linea.preci
 const totalPedido = pedido => pedido.detalles.reduce((sum, line) => sum + Math.round(importe(line) * 100), 0) / 100
 
 export default function PedidosCliente({ orderId, navigate }) {
-  const [data, setData] = useState(null)
+  const [listData, setData] = useState(null)
+  const tracking = useSeguimientoPedido(orderId)
+  const [actionPatch, setActionPatch] = useState({})
+  const data = orderId ? tracking.snapshot ? { ...tracking.snapshot.pedido, ...actionPatch } : null : listData
+  useEffect(() => { setActionPatch({}) }, [tracking.snapshot?.revision])
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [confirming, setConfirming] = useState(false)
@@ -25,7 +31,7 @@ export default function PedidosCliente({ orderId, navigate }) {
   const endpoint = orderId ? `/orders/${orderId}/` : '/orders/'
 
   useEffect(() => {
-    if (confirming) return
+    if (confirming || orderId) return
     const controller = new AbortController()
     let timer
     async function load() {
@@ -54,7 +60,7 @@ export default function PedidosCliente({ orderId, navigate }) {
     setBusy(true)
     try {
       await api(`${endpoint}cancel/`, { method: 'POST' })
-      setData(current => ({ ...current, estado_pedido: 'Cancelado' }))
+      setActionPatch({ estado_pedido: 'Cancelado' })
       setNotice('Tu pedido ha sido cancelado.')
     } catch (error) {
       setActionError(error.message)
@@ -63,6 +69,7 @@ export default function PedidosCliente({ orderId, navigate }) {
       setBusy(false)
       // Al cerrar el diálogo volvemos a leer el estado, incluso si cocina se adelantó.
       setConfirming(false)
+      tracking.refresh()
     }
   }
 
@@ -81,11 +88,8 @@ export default function PedidosCliente({ orderId, navigate }) {
           observacion_repartidor: observacion.trim(),
         }),
       })
-      setData(current => ({
-        ...current,
-        ...resultado,
-        puede_calificar_repartidor: false,
-      }))
+      setActionPatch({ ...resultado, puede_calificar_repartidor: false })
+      tracking.refresh()
       setNotice('Gracias por compartir tu opinión sobre la entrega.')
     } catch (error) {
       setActionError(error.message)
@@ -103,7 +107,9 @@ export default function PedidosCliente({ orderId, navigate }) {
     {notice && <p role="status" className="order-notice">{notice}</p>}
     {actionError && <p role="alert" className="error-message">{actionError}</p>}
     {loadError && <div role="alert" className="error-message">{loadError} <button className="secondary-button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></div>}
-    {data === null && !loadError && <p role="status">Consultando tus pedidos…</p>}
+    {orderId && tracking.error && !tracking.snapshot && <div role="alert" className="error-message">{tracking.error} <button className="secondary-button" onClick={tracking.refresh}>Reintentar seguimiento</button></div>}
+    {orderId && !data && tracking.status === 'offline' && <p role="status">Sin conexión. Conéctate a internet para consultar el seguimiento. <button className="secondary-button" onClick={tracking.refresh}>Reconectar ahora</button></p>}
+    {data === null && !loadError && !tracking.error && tracking.status !== 'offline' && <p role="status">Consultando tus pedidos…</p>}
     {!orderId && data && (data.length ?
       <ul className="customer-orders-list">{data.map(order =>
         <li key={order.id_pedido} className="customer-order-card">
@@ -115,6 +121,7 @@ export default function PedidosCliente({ orderId, navigate }) {
       )}</ul> : <p className="order-detail">Aún no tienes pedidos. Puedes crear el primero desde el menú.</p>)}
     {orderId && data && <section className="order-detail" aria-label="Detalle del pedido">
       <div className="order-detail-metadata"><span className="order-state">{estadoVisible(data.estado_pedido)}</span><time dateTime={data.fecha_hora_pedido}>{fechaPedido.format(new Date(data.fecha_hora_pedido))}</time></div>
+      <SeguimientoPedido tracking={tracking} />
       <h2>Productos</h2>
       <ul className="review-lines">{data.detalles.map(line =>
         <li key={line.id_linea}><span>{line.cantidad} × {line.nombre_producto || `Producto #${line.producto}`}</span><strong>{money(importe(line))}</strong></li>
