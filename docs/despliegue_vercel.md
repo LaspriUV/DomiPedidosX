@@ -14,7 +14,7 @@ Vercel ejecuta Django como una Function de Python. El plan Hobby incluye cuotas 
   ```
 
   `config.production` importa WhiteNoise y Vercel instala las dependencias desde `requirements.txt`. `requirements-production.txt` se usa para otros despliegues; no asumas que Vercel lo instala.
-- Ten listo el URI PostgreSQL de producción de Supabase. En Supabase, abre **Connect** y copia el URI del **Session pooler** para IPv4 (normalmente puerto `5432` y SSL requerido). Evita el URI **Direct** si resuelve a IPv6 inaccesible desde la Function.
+- Ten listo el URI PostgreSQL de producción de Supabase. En Supabase, abre **Connect** y copia el URI del **Transaction pooler** (puerto `6543`, SSL requerido). Este modo está pensado para funciones serverless que abren conexiones cortas. Evita el URI **Direct** si resuelve a IPv6 inaccesible desde la Function.
 - No subas `.env`, contraseñas ni claves a GitHub. Las variables de `VITE_` se envían al navegador y no deben contener secretos.
 
 ## 1. Crear el proyecto del backend
@@ -28,7 +28,7 @@ Vercel ejecuta Django como una Function de Python. El plan Hobby incluye cuotas 
    | Variable | Valor |
    | --- | --- |
    | `DJANGO_SETTINGS_MODULE` | `config.production` |
-   | `DATABASE_URL` | URI PostgreSQL del Session pooler de Supabase, con SSL |
+   | `DATABASE_URL` | URI PostgreSQL del Transaction pooler de Supabase, con SSL |
    | `DJANGO_SECRET_KEY` | Clave aleatoria de al menos 50 caracteres |
    | `DJANGO_ALLOWED_HOSTS` | Dominio de producción de la API, sin protocolo; por ejemplo `domipedidosx-api.vercel.app` |
 
@@ -39,6 +39,8 @@ Vercel ejecuta Django como una Function de Python. El plan Hobby incluye cuotas 
    ```
 
    En la URI, codifica los caracteres especiales de la contraseña para que sea válida como URL. No incluyas `https://` ni una barra final en `DJANGO_ALLOWED_HOSTS`. Usa el dominio estable que aparece en **Settings → Domains**, no la URL temporal de un despliegue.
+
+   La configuración de Django usa conexiones de vida corta, desactiva cursores del servidor y deshabilita las sentencias preparadas automáticas de Psycopg para ser compatible con el Transaction pooler compartido.
 
 6. Pulsa **Deploy**. Confirma que el despliegue de la rama esperada termine en **Ready** y que su commit incluya `whitenoise` en `backend/requirements.txt`.
 
@@ -122,7 +124,8 @@ Usa el dominio estable que aparece en Vercel, sin barra final. Si hay varios or�
 | --- | --- |
 | `No module named 'whitenoise'` | Confirma WhiteNoise en `backend/requirements.txt` y que el commit con ese cambio sea el usado por el despliegue. |
 | `Invalid HTTP_HOST header` o `DisallowedHost` | Añade el dominio estable de la API a `DJANGO_ALLOWED_HOSTS`, sin protocolo, y redepliega. |
-| `Cannot assign requested address` con una IP IPv6 | Reemplaza el URI Direct de PostgreSQL por el URI del Session pooler IPv4 de Supabase en `DATABASE_URL`. |
+| `EMAXCONNSESSION` o `max clients reached` | Usa el URI del Transaction pooler de Supabase en `DATABASE_URL` y confirma que el despliegue use la configuración actual de conexiones cortas. Revisa también los clientes activos en Supabase. |
+| `Cannot assign requested address` con una IP IPv6 | Reemplaza el URI Direct de PostgreSQL por el URI del Transaction pooler IPv4 de Supabase en `DATABASE_URL`. |
 | Error de tabla inexistente | Revisa que aplicaste las migraciones a la base indicada por `DATABASE_URL`. |
 | `404` en `/` | Es normal si no hay una ruta raíz de Django. Prueba `/api/branches/`. |
 | El frontend no puede llamar a la API | Comprueba `VITE_API_URL`, `CORS_ALLOWED_ORIGINS` y `FRONTEND_URL`; redepliega los proyectos tras cambiar sus variables. |

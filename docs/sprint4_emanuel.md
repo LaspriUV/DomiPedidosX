@@ -110,6 +110,16 @@ Todas las cuentas nuevas de esta tabla usan esa contraseña:
 
 También se crea el registro **Luis Sin pedidos S4**, con correo `s4.sinpedidos@example.org` y teléfono `3004004002`, para comprobar la consulta de un cliente sin historial. Ese registro no tiene cuenta de inicio de sesión.
 
+Para crear las cuentas `cocina_demo` y `repartidor_demo` en la sede **Sede Laureles**, configura el entorno para que `DATABASE_URL` apunte a la base deseada y ejecuta desde `backend`:
+
+```bash
+python manage.py create_demo_staff
+```
+
+El comando genera contraseñas aleatorias y las muestra una sola vez. Guárdalas de forma segura. No cambia cuentas existentes y falla si la sede Sede Laureles no existe.
+
+Si las dos cuentas ya existen y solo necesitas renovar sus credenciales, ejecuta `python manage.py reset_demo_staff_passwords`. El comando comprueba sus roles, su sede y el perfil operativo del repartidor antes de cambiar contraseñas.
+
 La sede **Demo S4 Centro** empieza con capacidad de cocina 4, un pedido Pendiente y uno Preparando: **2 / 4 = 50 %**. También tiene un pedido En Camino, uno Entregado y uno Cancelado. **Demo S4 Norte** empieza con capacidad 6 y sin pedidos: **0 %**. La zona de cada sede es un círculo de 4 km alrededor de latitud `3.451600`, longitud `-76.532000`.
 
 Si los cinco pedidos se crearon en la misma fecha de Colombia y todavía no los has modificado, los indicadores de Centro para esa fecha son: **5 pedidos, $20.000 en ventas, 30 minutos de promedio y 1 cancelación**. El generador sitúa los pedidos cerrados 50 minutos antes de su ejecución; si lo ejecutas cerca de medianoche, pueden pertenecer al día anterior. La fecha mostrada en cada pedido permite comprobarlo.

@@ -72,9 +72,11 @@ if not database_url.startswith(("postgres://", "postgresql://")):
     raise ImproperlyConfigured(f"Configura {database_variable} con una URI de PostgreSQL.")
 
 DATABASES = {"default": dj_database_url.parse(
-    database_url, conn_max_age=0 if testing else 600, conn_health_checks=True,
+    database_url, conn_max_age=0, conn_health_checks=True,
 )}
 DATABASES["default"].setdefault("OPTIONS", {}).setdefault("sslmode", "require")
+DATABASES["default"]["OPTIONS"]["prepare_threshold"] = None
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 
 AUTH_PASSWORD_VALIDATORS = [
     {
