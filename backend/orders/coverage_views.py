@@ -1,4 +1,5 @@
-from django.shortcuts import get_object_or_404
+from decimal import Decimal
+
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -39,6 +40,7 @@ class ZonaCoberturaSerializer(serializers.ModelSerializer):
             "latitud",
             "longitud",
             "radio_km",
+            "valor_minimo_pedido",
             "activa",
         ]
         read_only_fields = ["id", "sede_nombre"]
@@ -52,15 +54,26 @@ class ZonaCoberturaSerializer(serializers.ModelSerializer):
         if value < -180 or value > 180:
             raise serializers.ValidationError("La longitud debe estar entre -180 y 180.")
         return value
-    
+
+    def validate_valor_minimo_pedido(self, value):
+        if value < Decimal("0.00"):
+            raise serializers.ValidationError(
+                "El valor mínimo de pedido no puede ser negativo."
+            )
+        return value
+
+
 class ValidarCoberturaInputSerializer(serializers.Serializer):
     sede = serializers.PrimaryKeyRelatedField(queryset=Sede.objects.all())
     latitud = serializers.DecimalField(max_digits=9, decimal_places=6)
     longitud = serializers.DecimalField(max_digits=9, decimal_places=6)
+    subtotal = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
 
 
 class ZonaCoberturaListCreateView(generics.ListCreateAPIView):
-    """HU-E5: Listar y crear zonas de cobertura por sede."""
+    """HU-E5 / HU-E9: Listar y crear zonas de cobertura con valor mínimo por sede."""
     serializer_class = ZonaCoberturaSerializer
 
     def get_permissions(self):
@@ -80,14 +93,14 @@ class ZonaCoberturaListCreateView(generics.ListCreateAPIView):
 
 
 class ZonaCoberturaDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """HU-E5: Consultar, editar o eliminar una zona de cobertura."""
+    """HU-E5 / HU-E9: Consultar, editar o eliminar una zona de cobertura."""
     queryset = ZonaCobertura.objects.select_related("sede").all()
     serializer_class = ZonaCoberturaSerializer
     permission_classes = [EsAdministradorSede]
 
 
 class ValidarCoberturaView(APIView):
-    """HU-E6: Verifica si una dirección georreferenciada está en cobertura de una sede."""
+    """HU-E6 / HU-E9: Verifica cobertura y valor mínimo de pedido para una dirección."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -97,9 +110,16 @@ class ValidarCoberturaView(APIView):
         sede = serializer.validated_data["sede"]
         latitud = serializer.validated_data["latitud"]
         longitud = serializer.validated_data["longitud"]
+        subtotal = serializer.validated_data.get("subtotal")
 
         resultado = validar_cobertura_direccion(sede, latitud, longitud)
         zona = resultado["zona"]
+        valor_minimo = resultado.get("valor_minimo_pedido")
+
+        cumple_minimo = None
+        if resultado["en_cobertura"] and subtotal is not None:
+            minimo_dec = valor_minimo or Decimal("0.00")
+            cumple_minimo = Decimal(str(subtotal)) >= minimo_dec
 
         return Response(
             {
@@ -114,6 +134,10 @@ class ValidarCoberturaView(APIView):
                     else None
                 ),
                 "tiempo_estimado_minutos": resultado["tiempo_estimado_minutos"],
+                "valor_minimo_pedido": (
+                    f"{valor_minimo:.2f}" if valor_minimo is not None else None
+                ),
+                "cumple_valor_minimo": cumple_minimo,
                 "zona": ZonaCoberturaSerializer(zona).data if zona else None,
                 "mensaje": resultado["mensaje"],
             },

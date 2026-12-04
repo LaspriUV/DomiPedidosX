@@ -27,6 +27,11 @@ from .models import (
 )
 from .permissions import branch_of, role_of
 
+from .coverage_service import (
+            validar_cobertura_direccion,
+            validar_pedido_minimo_zona,
+        )
+
 User = get_user_model()
 
 
@@ -526,6 +531,11 @@ class PedidoCreateSerializer(UbicacionSerializer):
                 productos_map=products,
             )
 
+        # HU-E9: Verificar que el valor del pedido alcance el mínimo configurado de la zona.
+        if not es_mostrador:
+            valor_neto_pedido = max(Decimal("0.00"), subtotal_pedido - descuento_promocion)
+            validar_pedido_minimo_zona(cobertura["zona"], valor_neto_pedido)
+
         pedido = Pedido.objects.create(
             cliente=cliente,
             sede=validated_data["sede"],
@@ -545,10 +555,12 @@ class PedidoCreateSerializer(UbicacionSerializer):
         if latitud_entrega is not None and longitud_entrega is not None:
             from service_rules.models import UbicacionEntrega
 
-            UbicacionEntrega.objects.create(
+            UbicacionEntrega.objects.update_or_create(
                 pedido=pedido,
-                latitud=latitud_entrega,
-                longitud=longitud_entrega,
+                defaults={
+                    "latitud": latitud_entrega,
+                    "longitud": longitud_entrega,
+                },
             )
 
         for item in items_data:

@@ -69,6 +69,11 @@ from .coverage_views import (
     ZonaCoberturaDetailView,
     ZonaCoberturaListCreateView,
 )
+from .report_views import (
+    CourierReportExportView,
+    SalesReportExportView,
+    SalesReportView,
+)
 
 urlpatterns = [
     path("", include("operations.urls")),
@@ -127,4 +132,7 @@ urlpatterns = [
     path("coverage/zones/",ZonaCoberturaListCreateView.as_view(),name="coverage-zones-list-create",),
     path("coverage/zones/<int:pk>/", ZonaCoberturaDetailView.as_view(),name="coverage-zones-detail",),
     path("coverage/validate/",ValidarCoberturaView.as_view(),name="coverage-validate",),
+    path("management/reports/sales/", SalesReportView.as_view(), name="sales-report"),
+    path("management/reports/sales/export/", SalesReportExportView.as_view(), name="sales-report-export"),
+    path("management/reports/couriers/export/", CourierReportExportView.as_view(), name="couriers-report-export"),
 ]

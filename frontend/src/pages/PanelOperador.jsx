@@ -1,10 +1,14 @@
 import { useEffect, useState, useCallback } from 'react'
-import { api } from '../api.js'
+import {
+  api,
+  getBranchCapacity,
+  getOperatorCapacityAlerts,
+  markNotificationAsRead,
+} from '../api.js'
 import HorarioAtencion from '../components/HorarioAtencion.jsx'
 import PedidosActivosOperador from '../components/PedidosActivosOperador.jsx'
 import ListaPedidosOperador from '../components/ListaPedidosOperador.jsx'
-import {getBranchCapacity,  getOperatorCapacityAlerts,  markNotificationAsRead,} from "../api";
-import AlertaCapacidadOperador from "../components/AlertaCapacidadOperador";
+import AlertaCapacidadOperador from '../components/AlertaCapacidadOperador.jsx'
 
 export default function PanelOperador({
   user,
@@ -27,35 +31,38 @@ export default function PanelOperador({
   const [revisionAlertasStock, setRevisionAlertasStock] = useState(0)
   const [sedes, setSedes] = useState([])
   const [sedeSeleccionada, setSedeSeleccionada] = useState('')
-  const [capacidadSede, setCapacidadSede] = useState(null);
-  const [alertasCapacidad, setAlertasCapacidad] = useState([]);
+  const [capacidadSede, setCapacidadSede] = useState(null)
+  const [alertasCapacidad, setAlertasCapacidad] = useState([])
 
+  const sedeId =
+    user?.role === 'admin'
+      ? Number(sedeSeleccionada) || sedes[0]?.id_sede || null
+      : user?.sede ?? null
 
   const cargarEstadoCapacidad = useCallback(async () => {
-  if (!sedeId) return;
-  try {
-    const [capData, alertasData] = await Promise.all([
-      getBranchCapacity(sedeId),
-      getOperatorCapacityAlerts(),
-    ]);
-    setCapacidadSede(capData);
-    setAlertasCapacidad(alertasData);
-  } catch (err) {
-    console.error("Error consultando capacidad de sede:", err);
+    if (!sedeId) return
+    try {
+      const [capData, alertasData] = await Promise.all([
+        getBranchCapacity(sedeId),
+        getOperatorCapacityAlerts(),
+      ])
+      setCapacidadSede(capData)
+      setAlertasCapacidad(alertasData)
+    } catch (err) {
+      console.error('Error consultando capacidad de sede:', err)
+    }
+  }, [sedeId])
+
+  useEffect(() => {
+    cargarEstadoCapacidad()
+    const intervalId = setInterval(cargarEstadoCapacidad, 20000)
+    return () => clearInterval(intervalId)
+  }, [cargarEstadoCapacidad])
+
+  const handleDescartarAlerta = async (notificacionId) => {
+    await markNotificationAsRead(notificacionId)
+    setAlertasCapacidad((prev) => prev.filter((a) => a.id !== notificacionId))
   }
-}, [sedeId]);
-
-useEffect(() => {
-  cargarEstadoCapacidad();
-  const intervalId = setInterval(cargarEstadoCapacidad, 20000);
-  return () => clearInterval(intervalId);
-}, [cargarEstadoCapacidad]);
-
-const handleDescartarAlerta = async (notificacionId) => {
-  await markNotificationAsRead(notificacionId);
-  setAlertasCapacidad((prev) => prev.filter((a) => a.id !== notificacionId));
-};
-
   const reportError = msg => {
     setLocalError(msg)
     if (onError) onError(msg)
