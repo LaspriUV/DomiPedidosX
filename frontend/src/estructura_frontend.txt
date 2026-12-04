@@ -1,0 +1,64 @@
+Listado de rutas de carpetas para el volumen Disco local
+El número de serie del volumen es FA50-4D80
+D:.
+|   api.js
+|   App.jsx
+|   estructura_frontend.txt
+|   main.jsx
+|   pedidos-cliente.css
+|   responsive.css
+|   sprint1.css
+|   sprint3.css
+|   styles.css
+|   
++---assets
+|       courier-route.svg
+|       domipedidos-mark.svg
+|       
++---components
+|       AlertaCapacidadOperador.jsx
+|       AuthLayout.jsx
+|       AvisoDisponibilidad.jsx
+|       CabeceraOperativa.jsx
+|       CarritoCliente.jsx
+|       CategoriaForm.jsx
+|       ConfirmarDesactivacion.jsx
+|       DialogoPedido.jsx
+|       HorarioAtencion.jsx
+|       ImagenProducto.jsx
+|       ListaPedidosOperador.jsx
+|       operacion-horario.css
+|       PedidosActivosOperador.jsx
+|       ProductoForm.jsx
+|       RegistroPanel.jsx
+|       
++---hooks
+|       useDisponibilidadPedido.js
+|       useHorarioSede.js
+|       
++---pages
+|       GestionInventario.jsx
+|       GestionMenu.jsx
+|       GestionPersonal.jsx
+|       IniciarSesion.jsx
+|       InicioPersonal.jsx
+|       MenuPromociones.jsx
+|       MiCuenta.jsx
+|       operaciones.css
+|       PanelOperador.jsx
+|       pedido-operador.css
+|       PedidoOperador.jsx
+|       PedidosCliente.jsx
+|       PedidosRepartidor.jsx
+|       RecuperarContrasena.jsx
+|       RegistroCliente.jsx
+|       RestablecerContrasena.jsx
+|       TableroCocina.jsx
+|       
+\---utils
+        carrito.js
+        horario.js
+        inventario.js
+        productos.js
+        session.js
+        

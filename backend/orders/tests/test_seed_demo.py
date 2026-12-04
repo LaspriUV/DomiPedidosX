@@ -14,7 +14,7 @@ from orders.models import (
 class SeedDemoTests(TestCase):
     def setUp(self):
         ciudad = Ciudad.objects.create(
-            nombre_ciudad="Cali",
+            nombre_ciudad="Cali Prueba",
             departamento=Departamento.objects.create(nombre_departamento="Valle"),
         )
         self.sede = Sede.objects.create(

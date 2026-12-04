@@ -254,6 +254,8 @@ class DetallePedidoSerializer(serializers.ModelSerializer):
 
 class PedidoSerializer(serializers.ModelSerializer):
     detalles = DetallePedidoSerializer(many=True, read_only=True)
+    promocion_aplicada = serializers.SerializerMethodField()
+    resumen_pago = serializers.SerializerMethodField()
 
     class Meta:
         model = Pedido
@@ -264,12 +266,46 @@ class PedidoSerializer(serializers.ModelSerializer):
             "estado_pedido",
             "direccion_entrega",
             "notas_cliente",
+            "tarifa_domicilio",
             "fecha_hora_pedido",
             "tiempo_estimado_entrega",
             "detalles",
+            "promocion_aplicada",
+            "resumen_pago",
         ]
         read_only_fields = fields
 
+    def get_promocion_aplicada(self, obj):
+        uso = getattr(obj, "uso_promocion", None)
+        if uso is None:
+            return None
+        return {
+            "codigo": uso.promocion.codigo,
+            "nombre": uso.promocion.nombre,
+            "tipo_estrategia": uso.promocion.tipo_estrategia,
+            "descuento_aplicado": f"{uso.descuento_aplicado:.2f}",
+        }
+
+    def get_resumen_pago(self, obj):
+        subtotal = sum(
+            (
+                d.subtotal_linea
+                if d.subtotal_linea is not None
+                else (d.precio_unitario_aplicado * d.cantidad)
+                for d in obj.detalles.all()
+            ),
+            Decimal("0.00"),
+        )
+        uso = getattr(obj, "uso_promocion", None)
+        descuento = uso.descuento_aplicado if uso is not None else Decimal("0.00")
+        domicilio = obj.tarifa_domicilio or Decimal("0.00")
+        total = max(Decimal("0.00"), subtotal - descuento) + domicilio
+        return {
+            "subtotal": f"{subtotal:.2f}",
+            "descuento": f"{descuento:.2f}",
+            "tarifa_domicilio": f"{domicilio:.2f}",
+            "total": f"{total:.2f}",
+        }
 
 # Serializadores para la cola de pedidos de cocina
 class PedidoCocinaItemSerializer(serializers.ModelSerializer):
@@ -331,6 +367,9 @@ class PedidoCreateSerializer(UbicacionSerializer):
     notas_cliente = serializers.CharField(
         max_length=500, required=False, allow_blank=True
     )
+    codigo_promocion = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, default=""
+    )
     items = LineaPedidoEntradaSerializer(many=True, allow_empty=False)
 
     def cliente_del_pedido(self, validated_data):
@@ -350,17 +389,72 @@ class PedidoCreateSerializer(UbicacionSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        from .capacity_service import validar_capacidad_o_bloquear
+        from .catalog_views import in_branch, public_products
+        from .coverage_service import validar_cobertura_direccion
+        from .promotions_service import (
+            registrar_uso_promocion,
+            validar_promocion_para_pedido,
+        )
+        from service_rules.availability import validar_disponibilidad
+
         sede = Sede.objects.select_for_update().get(pk=validated_data["sede"].pk)
         if not sede.esta_en_horario():
             raise serializers.ValidationError(
                 {"sede": "La sede está fuera de su horario de atención y no acepta pedidos."}
             )
+        # HU-E3: Bloquea nuevos pedidos si la sede alcanzó el tope de capacidad y sugiere alternativas.
+        validar_capacidad_o_bloquear(sede)
+
         validated_data["sede"] = sede
         from service_rules.availability import validar_disponibilidad
         validar_disponibilidad(sede, validated_data)
         items_data = validated_data.pop("items")
+        codigo_promocion = (validated_data.pop("codigo_promocion", "") or "").strip()
         cliente = self.cliente_del_pedido(validated_data)
-        from .catalog_views import in_branch, public_products
+
+        # HU-E6: Validar que la dirección georreferenciada esté dentro de la zona de cobertura.
+        modalidad = (
+            validated_data.get("modalidad")
+            or (
+                self.initial_data.get("modalidad")
+                if isinstance(self.initial_data, dict)
+                else None
+            )
+            or ""
+        ).lower()
+        es_mostrador = modalidad == "mostrador"
+
+        if es_mostrador:
+            latitud_entrega = None
+            longitud_entrega = None
+            cobertura = {
+                "zona": None,
+                "tarifa_domicilio": Decimal("0.00"),
+                "tiempo_estimado_minutos": None,
+            }
+        else:
+            latitud_entrega = validated_data.get("latitud_entrega")
+            longitud_entrega = validated_data.get("longitud_entrega")
+
+            if latitud_entrega is None and getattr(cliente, "latitud", None) is not None:
+                latitud_entrega = cliente.latitud
+            if longitud_entrega is None and getattr(cliente, "longitud", None) is not None:
+                longitud_entrega = cliente.longitud
+
+            cobertura = validar_cobertura_direccion(
+                sede=sede,
+                latitud=latitud_entrega,
+                longitud=longitud_entrega,
+            )
+            if not cobertura["en_cobertura"]:
+                raise serializers.ValidationError(
+                    {
+                        "detail": cobertura["mensaje"],
+                        "codigo": "FUERA_DE_COBERTURA",
+                        "distancia_km": cobertura["distancia_km"],
+                    }
+                )
 
         product_ids = [item["producto_id"] for item in items_data]
         if len(product_ids) != len(set(product_ids)):
@@ -394,8 +488,10 @@ class PedidoCreateSerializer(UbicacionSerializer):
             .filter(sede=validated_data["sede"], producto_id__in=product_ids)
             .order_by("pk")
         }
+        subtotal_pedido = Decimal("0.00")
         for item in items_data:
             producto = products[item["producto_id"]]
+            subtotal_pedido += producto.precio_venta * item["cantidad"]
             inv = inventarios.get(producto.pk)
             if inv is not None:
                 if not inv.activo or inv.cantidad_disponible <= 0:
@@ -417,32 +513,70 @@ class PedidoCreateSerializer(UbicacionSerializer):
                         }
                     )
 
+        # HU-B16 / HU-E10: Validar vigencia, productos de combo y cupo diario bajo bloqueo.
+        promocion_aplicada = None
+        descuento_promocion = Decimal("0.00")
+        if codigo_promocion:
+            promocion_aplicada, descuento_promocion, _ = validar_promocion_para_pedido(
+                codigo=codigo_promocion,
+                sede=sede,
+                subtotal=subtotal_pedido,
+                lock=True,
+                items=items_data,
+                productos_map=products,
+            )
+
         pedido = Pedido.objects.create(
             cliente=cliente,
             sede=validated_data["sede"],
             direccion_entrega=validated_data["direccion_entrega"],
             notas_cliente=validated_data.get("notas_cliente", ""),
+            latitud_entrega=latitud_entrega,
+            longitud_entrega=longitud_entrega,
+            zona_cobertura=cobertura["zona"],
+            tarifa_domicilio=cobertura["tarifa_domicilio"] or Decimal("0.00"),
+            tiempo_estimado_minutos=cobertura["tiempo_estimado_minutos"],
         )
         if validated_data.get("latitud_entrega") is not None and validated_data.get("longitud_entrega") is not None:
             from service_rules.models import UbicacionEntrega
             UbicacionEntrega.objects.create(pedido=pedido, latitud=validated_data["latitud_entrega"],
                                            longitud=validated_data["longitud_entrega"])
 
+        if latitud_entrega is not None and longitud_entrega is not None:
+            from service_rules.models import UbicacionEntrega
+
+            UbicacionEntrega.objects.create(
+                pedido=pedido,
+                latitud=latitud_entrega,
+                longitud=longitud_entrega,
+            )
+
         for item in items_data:
             producto = products[item["producto_id"]]
+            subtotal_linea = (producto.precio_venta * item["cantidad"]).quantize(
+                Decimal("0.01")
+            )
             DetallePedido.objects.create(
                 pedido=pedido,
                 producto=producto,
                 cantidad=item["cantidad"],
                 precio_unitario_aplicado=producto.precio_venta,
+                subtotal_linea=subtotal_linea,
             )
             inv = inventarios.get(producto.pk)
             if inv is not None:
                 inv.cantidad_disponible -= item["cantidad"]
                 inv.save(update_fields=["cantidad_disponible"])
 
-        return pedido
+        if promocion_aplicada is not None:
+            registrar_uso_promocion(
+                promocion=promocion_aplicada,
+                pedido=pedido,
+                cliente=cliente,
+                descuento=descuento_promocion,
+            )
 
+        return pedido
 
 class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=100)
