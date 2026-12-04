@@ -670,23 +670,33 @@ class TopeCapacidadSede(models.Model):
             f"({self.hora_inicio:%H:%M}-{self.hora_fin:%H:%M}, max {self.max_pedidos_simultaneos})"
         )
 
-
 class Promocion(models.Model):
     """Promociones y combos con vigencia y cupo máximo diario (HU-B16, HU-E10)."""
+
+    class TipoEstrategia(models.TextChoices):
+        PROMOCION = "promocion", "Promoción"
+        COMBO = "combo", "Combo"
 
     class TipoDescuento(models.TextChoices):
         PORCENTAJE = "porcentaje", "Porcentaje"
         MONTO_FIJO = "monto_fijo", "Monto fijo"
+        PRECIO_COMBO = "precio_combo", "Precio fijo de combo"
 
     nombre = models.CharField(max_length=120)
     codigo = models.CharField(max_length=40, unique=True)
     descripcion = models.TextField(blank=True)
+    tipo_estrategia = models.CharField(
+        max_length=20,
+        choices=TipoEstrategia.choices,
+        default=TipoEstrategia.PROMOCION,
+    )
     tipo_descuento = models.CharField(
         max_length=20,
         choices=TipoDescuento.choices,
         default=TipoDescuento.PORCENTAJE,
     )
     valor_descuento = models.DecimalField(max_digits=12, decimal_places=2)
+    acumulable = models.BooleanField(default=False)
     sede = models.ForeignKey(
         Sede,
         db_column="id_sede",
@@ -711,8 +721,36 @@ class Promocion(models.Model):
         return self.activo and self.fecha_inicio <= fecha_ref <= self.fecha_fin
 
     def __str__(self):
-        return f"{self.codigo} - {self.nombre}"
+        return f"[{self.get_tipo_estrategia_display()}] {self.codigo} - {self.nombre}"
 
+
+class PromocionProducto(models.Model):
+    """Productos y cantidades que integran un combo (HU-B16)."""
+
+    promocion = models.ForeignKey(
+        Promocion,
+        on_delete=models.CASCADE,
+        related_name="productos_combo",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        db_column="id_producto",
+        on_delete=models.PROTECT,
+        related_name="combos_asociados",
+    )
+    cantidad = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        db_table = "promocion_producto"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("promocion", "producto"),
+                name="uq_promocion_producto",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.promocion.codigo}: {self.cantidad}x {self.producto.nombre_producto}"
 
 class UsoPromocion(models.Model):
     """Registro de usos diarios de promociones para controlar el cupo diario (HU-E10)."""

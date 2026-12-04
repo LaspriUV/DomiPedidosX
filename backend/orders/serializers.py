@@ -255,6 +255,7 @@ class DetallePedidoSerializer(serializers.ModelSerializer):
 class PedidoSerializer(serializers.ModelSerializer):
     detalles = DetallePedidoSerializer(many=True, read_only=True)
     promocion_aplicada = serializers.SerializerMethodField()
+    resumen_pago = serializers.SerializerMethodField()
 
     class Meta:
         model = Pedido
@@ -265,10 +266,12 @@ class PedidoSerializer(serializers.ModelSerializer):
             "estado_pedido",
             "direccion_entrega",
             "notas_cliente",
+            "tarifa_domicilio",
             "fecha_hora_pedido",
             "tiempo_estimado_entrega",
             "detalles",
             "promocion_aplicada",
+            "resumen_pago",
         ]
         read_only_fields = fields
 
@@ -279,9 +282,30 @@ class PedidoSerializer(serializers.ModelSerializer):
         return {
             "codigo": uso.promocion.codigo,
             "nombre": uso.promocion.nombre,
+            "tipo_estrategia": uso.promocion.tipo_estrategia,
             "descuento_aplicado": f"{uso.descuento_aplicado:.2f}",
         }
 
+    def get_resumen_pago(self, obj):
+        subtotal = sum(
+            (
+                d.subtotal_linea
+                if d.subtotal_linea is not None
+                else (d.precio_unitario_aplicado * d.cantidad)
+                for d in obj.detalles.all()
+            ),
+            Decimal("0.00"),
+        )
+        uso = getattr(obj, "uso_promocion", None)
+        descuento = uso.descuento_aplicado if uso is not None else Decimal("0.00")
+        domicilio = obj.tarifa_domicilio or Decimal("0.00")
+        total = max(Decimal("0.00"), subtotal - descuento) + domicilio
+        return {
+            "subtotal": f"{subtotal:.2f}",
+            "descuento": f"{descuento:.2f}",
+            "tarifa_domicilio": f"{domicilio:.2f}",
+            "total": f"{total:.2f}",
+        }
 
 # Serializadores para la cola de pedidos de cocina
 class PedidoCocinaItemSerializer(serializers.ModelSerializer):
@@ -463,7 +487,7 @@ class PedidoCreateSerializer(UbicacionSerializer):
             .filter(sede=validated_data["sede"], producto_id__in=product_ids)
             .order_by("pk")
         }
-        subtotal_pedido = 0
+        subtotal_pedido = Decimal("0.00")
         for item in items_data:
             producto = products[item["producto_id"]]
             subtotal_pedido += producto.precio_venta * item["cantidad"]
@@ -488,15 +512,17 @@ class PedidoCreateSerializer(UbicacionSerializer):
                         }
                     )
 
-        # HU-E10: Validar vigencia y cupo diario de promoción bajo bloqueo.
+        # HU-B16 / HU-E10: Validar vigencia, productos de combo y cupo diario bajo bloqueo.
         promocion_aplicada = None
-        descuento_promocion = 0
+        descuento_promocion = Decimal("0.00")
         if codigo_promocion:
             promocion_aplicada, descuento_promocion, _ = validar_promocion_para_pedido(
                 codigo=codigo_promocion,
                 sede=sede,
                 subtotal=subtotal_pedido,
                 lock=True,
+                items=items_data,
+                productos_map=products,
             )
 
         pedido = Pedido.objects.create(
@@ -522,11 +548,15 @@ class PedidoCreateSerializer(UbicacionSerializer):
 
         for item in items_data:
             producto = products[item["producto_id"]]
+            subtotal_linea = (producto.precio_venta * item["cantidad"]).quantize(
+                Decimal("0.01")
+            )
             DetallePedido.objects.create(
                 pedido=pedido,
                 producto=producto,
                 cantidad=item["cantidad"],
                 precio_unitario_aplicado=producto.precio_venta,
+                subtotal_linea=subtotal_linea,
             )
             inv = inventarios.get(producto.pk)
             if inv is not None:
@@ -542,7 +572,6 @@ class PedidoCreateSerializer(UbicacionSerializer):
             )
 
         return pedido
-
 
 class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=100)
