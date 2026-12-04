@@ -1,10 +1,11 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from orders.models import (
@@ -18,6 +19,7 @@ from orders.models import (
     Producto,
     Sede,
 )
+from orders.notifications import _fecha_local
 from orders.order_state_machine import registrar_cambio_bajo_bloqueo
 
 User = get_user_model()
@@ -67,6 +69,32 @@ class OrderEmailNotificationsTests(TestCase):
             precio_venta=Decimal("22000.00"),
             sede=self.sede,
         )
+
+    def test_fecha_local_acepta_datetime_naive(self):
+        fecha = datetime(2026, 12, 4, 19, 32)
+
+        fecha_local = _fecha_local(fecha)
+
+        self.assertTrue(timezone.is_aware(fecha_local))
+        self.assertEqual(fecha_local.hour, 19)
+
+    def test_error_inesperado_del_correo_no_rompe_creacion_pedido(self):
+        with (
+            patch("orders.signals.verificar_y_notificar_umbral_capacidad"),
+            patch(
+                "orders.signals.enviar_correo_confirmacion_pedido",
+                side_effect=ValueError("fecha inválida"),
+            ),
+            self.assertLogs("orders.signals", level="ERROR"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            pedido = Pedido.objects.create(
+                cliente=self.cliente,
+                sede=self.sede,
+                direccion_entrega="Calle 10 # 20-30",
+            )
+
+        self.assertTrue(Pedido.objects.filter(pk=pedido.pk).exists())
 
     def test_hu_g1_envia_correo_confirmacion_con_resumen_y_total(self):
         with self.captureOnCommitCallbacks(execute=True):

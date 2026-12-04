@@ -1,5 +1,6 @@
 """Servicio de notificaciones por correo e in-app para pedidos y repartidores (HU-G2, HU-G4)."""
 
+from datetime import datetime
 from decimal import Decimal
 import logging
 
@@ -36,6 +37,13 @@ ESTADOS_CORREO_CLIENTE = {
 
 def formatear_moneda(valor: Decimal) -> str:
     return f"${valor:,.2f}"
+
+
+def _fecha_local(fecha: datetime) -> datetime:
+    if timezone.is_naive(fecha):
+        fecha = timezone.make_aware(fecha)
+    return timezone.localtime(fecha)
+
 
 def construir_resumen_productos(pedido: Pedido) -> str:
     detalles = list(pedido.detalles.select_related("producto").all())
@@ -93,7 +101,7 @@ def enviar_correo_cambio_estado(pedido: Pedido, estado_nuevo: str, timestamp=Non
     if not correo or correo == CLIENTE_FINAL_CORREO:
         return False
 
-    fecha_ref = timezone.localtime(timestamp or timezone.now())
+    fecha_ref = _fecha_local(timestamp or timezone.now())
     sede_nombre = pedido.sede.nombre_sede
     asunto = plantilla["asunto"].format(id_pedido=pedido.id_pedido)
     intro = plantilla["intro"].format(sede=sede_nombre)
@@ -284,7 +292,7 @@ def enviar_correo_confirmacion_pedido(pedido: Pedido) -> bool:
     if not correo or correo == CLIENTE_FINAL_CORREO:
         return False
 
-    fecha_ref = timezone.localtime(pedido.fecha_hora_pedido or timezone.now())
+    fecha_ref = _fecha_local(pedido.fecha_hora_pedido or timezone.now())
     sede_nombre = pedido.sede.nombre_sede
     resumen = calcular_resumen_financiero(pedido)
     productos_txt = construir_resumen_productos(pedido, detalles=resumen["detalles"])
@@ -351,7 +359,7 @@ def enviar_correo_cambio_estado(pedido: Pedido, estado_nuevo: str, timestamp=Non
     if not correo or correo == CLIENTE_FINAL_CORREO:
         return False
 
-    fecha_ref = timezone.localtime(timestamp or timezone.now())
+    fecha_ref = _fecha_local(timestamp or timezone.now())
     sede_nombre = pedido.sede.nombre_sede
     asunto = plantilla["asunto"].format(id_pedido=pedido.id_pedido)
     intro = plantilla["intro"].format(sede=sede_nombre)
