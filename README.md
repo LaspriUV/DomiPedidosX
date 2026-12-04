@@ -1,42 +1,61 @@
 # DomiPedidosX
 
-## Sprint 4 · Emanuel
+DomiPedidosX es una aplicación web para gestionar pedidos y domicilios de un restaurante con múltiples sedes. Integra la experiencia del cliente con las tareas de los operadores, el personal de cocina, los repartidores y los administradores.
 
-Implementación de **HU-D6, HU-F1, HU-F2, HU-F3 y HU-F4** sobre `emmanuel/sprint-3` (`4ca1308`). Incluye seguimiento del pedido con eventos, reconexión y contador de ETA; indicadores administrativos, ocupación de cocina, filtros de pedidos y consulta del historial de clientes.
+El proyecto se desarrolla de forma colaborativa como parte de un curso académico.
 
-Empieza por la **[guía del sprint 4](docs/sprint4_emanuel.md)**: ejecución con Docker/Supabase, migración aditiva, cuentas de demostración, pruebas por historia, contratos de API y resultados de verificación. Las consultas usan datos de PostgreSQL y comprueban permisos en el servidor.
+## Funcionalidades principales
 
-## Entrega anterior · sprint 3
+- Registro de clientes, inicio de sesión, recuperación de contraseña y gestión de cuentas.
+- Consulta del menú, categorías, productos y promociones por sede.
+- Carrito de compras, creación de pedidos, cancelación según su estado y consulta del historial.
+- Registro de pedidos por operadores y seguimiento de su preparación y entrega.
+- Tablero de cocina, asignación de repartidores, notificaciones y calificación del servicio de reparto.
+- Gestión de productos, inventario y personal, con permisos según el rol.
+- Validación de horarios de atención, cobertura y capacidad de las sedes.
+- Panel administrativo con indicadores, búsqueda de pedidos y clientes, y reportes de ventas y reparto.
 
-Implementación de **HU-B12, HU-B15, HU-E11 y HU-E13** sobre `main` (`da12165`). La [guía del sprint 3](docs/sprint3_emanuel.md) incluye ejecución con Docker/Supabase, datos de demostración, configuración de cobertura/capacidad, contratos de integración y pruebas. El servidor vuelve a comprobar disponibilidad al confirmar el pedido.
+## Tecnologías
 
-## Entrega anterior · sprint 2
+- **Frontend:** React y Vite.
+- **Backend:** Python, Django y Django REST Framework.
+- **Base de datos:** PostgreSQL, con configuración para Supabase.
+- **Autenticación:** JSON Web Tokens (JWT).
+- **Entorno de ejecución:** Docker y Docker Compose.
 
-**Sprint 2 de Emanuel.** La [guía de despliegue y pruebas](docs/sprint2_emanuel.md) cubre el carrito, la cancelación confirmada, la toma de pedidos por operador y la interfaz adaptable. Incluye la configuración de Supabase, la revisión de migraciones y las pruebas en PostgreSQL.
+## Organización del proyecto
 
-## Entrega anterior · sprint 1
+- `frontend/`: interfaz web, componentes y pruebas del cliente.
+- `backend/`: API, lógica de negocio, modelos, migraciones y pruebas del servidor.
+- `docs/`: documentación técnica, guías de desarrollo y despliegue.
+- `Dockerfile` y `compose.yaml`: configuración del entorno con Docker.
+- `.env.example`: plantilla de variables de entorno.
 
-Entrega de **A4, A6, B4, B5, B6 y B8**, con las dependencias necesarias para ejecutarlas. Preparada para revisar e integrar en una rama; las historias de los demás integrantes no se declaran completadas.
+## Ejecución local con Docker
 
-**Empieza por [la guía breve](docs/sprint1_emanuel.md):** cambios, archivos por historia, coordinación y pasos para probar sin Docker ni conectarte a Supabase.
+Se requiere Git, Docker con Docker Compose y acceso a una base de datos PostgreSQL.
 
-Documentación de consulta:
+1. Clonar el repositorio:
 
-- [Guía para desplegar frontend y backend en Vercel](docs/despliegue_vercel.md).
-- [Inventario exacto de archivos nuevos y modificados](docs/archivos_sprint1.csv).
-- [Contratos de API, datos y migraciones](docs/contratos_sprint1.md).
-- [Resultados y criterios comprobados](docs/verificacion_sprint1.md).
+   ```bash
+   git clone https://github.com/juanjk25/DomiPedidosX.git
+   cd DomiPedidosX
+   ```
 
-## Ejecutar con Docker
+2. Copiar `.env.example` como `.env` y configurar las variables del entorno, especialmente `DATABASE_URL` y `DJANGO_SECRET_KEY`.
 
-Si el equipo ya utiliza Docker, conserva el flujo existente. Configura `.env` a partir de `.env.example` y ejecuta:
+3. Iniciar la aplicación:
 
-```powershell
-docker compose up --build
-```
+   ```bash
+   docker compose up --build
+   ```
 
-Esto aplica las migraciones a la base configurada en `.env`; coordina esa actualización con el equipo. Frontend en `http://localhost:5173`, API en `http://localhost:8000/api/`, Django Admin en `http://localhost:8000/admin/`.
+Al iniciar, se aplican las migraciones a la base de datos configurada.
 
-La URL de conexión ya no está fija en Compose. La credencial expuesta en el archivo original debe cambiarla el propietario de la base. No se incluye `.env`, historial Git, base local ni dependencias instaladas en los ZIP.
+- **Aplicación web:** http://localhost:5173
+- **API:** http://localhost:8000/api/
+- **Administración de Django:** http://localhost:8000/admin/
 
-Los documentos del plan inicial y `Database_Structure.sql` son anteriores a esta entrega; las migraciones y los contratos del sprint describen el código actualizado. La guía de cada sprint distingue las pruebas ejecutadas de la aceptación visual y las comprobaciones pendientes en el entorno del equipo.
+## Documentación y colaboración
+
+El desarrollo se organiza mediante historias de usuario y sprints. Este repositorio reúne los aportes del equipo al frontend, backend, base de datos, pruebas y documentación.
